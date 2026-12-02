@@ -3,13 +3,22 @@ import { Repository } from './core/Repository.js';
 import { Router } from './core/Router.js';
 import { Match } from './models/Match.js';
 import { Tournament } from './models/Tournament.js';
+import { COACH, ROLES, SCORER } from './roles/Role.js';
+import { CoachHomeView } from './views/CoachHomeView.js';
 import { CoachView } from './views/CoachView.js';
-import { HomeView } from './views/HomeView.js';
 import { MatchView } from './views/MatchView.js';
 import { NewMatchView } from './views/NewMatchView.js';
 import { NewTournamentView } from './views/NewTournamentView.js';
+import { RoleSelectView } from './views/RoleSelectView.js';
+import { ScorerHomeView } from './views/ScorerHomeView.js';
 import { ScorerView } from './views/ScorerView.js';
 import { TournamentView } from './views/TournamentView.js';
+
+/** The screens that differ per role. Everything else is shared. */
+const ROLE_VIEWS = new Map([
+  [SCORER, { home: ScorerHomeView, match: ScorerView }],
+  [COACH, { home: CoachHomeView, match: CoachView }],
+]);
 
 /** Keeps the screen on while a match is open (scorers hate a dimming phone). */
 class WakeLockKeeper {
@@ -48,14 +57,22 @@ export class App {
     this.router = new Router({
       onMatch: (ViewClass, params) => this.#show(ViewClass, params),
       onMiss: () => Router.go('/'),
-    })
-      .add('/', HomeView)
-      .add('/new-match', NewMatchView)
-      .add('/new-tournament', NewTournamentView)
-      .add('/tournament/:id', TournamentView)
-      .add('/match/:id', ScorerView)
-      .add('/match/:id/scorer', ScorerView)
-      .add('/match/:id/coach', CoachView);
+    });
+    this.#registerRoutes();
+  }
+
+  /** '/' asks who you are; every other route lives under /<role>/. */
+  #registerRoutes() {
+    this.router.add('/', RoleSelectView);
+    for (const role of ROLES) {
+      const views = ROLE_VIEWS.get(role);
+      this.router
+        .add(role.path(), views.home, { role })
+        .add(role.path('new-match'), NewMatchView, { role })
+        .add(role.path('new-tournament'), NewTournamentView, { role })
+        .add(role.path('tournament', ':id'), TournamentView, { role })
+        .add(role.path('match', ':id'), views.match, { role });
+    }
   }
 
   start() {

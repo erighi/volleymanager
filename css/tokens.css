@@ -17,6 +17,8 @@
   --c-warn: #d29922;
   --c-home: #58a6ff;
   --c-away: #f0883e;
+  --c-scorer: #3fb950;
+  --c-coach: #a371f7;
 
   /* spacing scale (4px base) */
   --s-0: 0;
@@ -62,5 +64,7 @@
     --c-warn: #9a6700;
     --c-home: #0969da;
     --c-away: #bc4c00;
+    --c-scorer: #1a7f37;
+    --c-coach: #8250df;
   }
 }

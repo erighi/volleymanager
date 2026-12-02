@@ -13,14 +13,14 @@ export const field = (label, control, hint = null) =>
     hint ? h('span', { class: 'text-xs text-muted' }, hint) : null,
   );
 
-export const formShell = (title, form) =>
+export const formShell = (title, form, backHref) =>
   h(
     'main',
     { class: 'flex col gap-4 p-4 mx-auto w-full max-w-sm' },
     h(
       'header',
       { class: 'flex items-center gap-2' },
-      h('a', { class: 'btn btn-ghost btn-sm', href: '#/', 'aria-label': 'Back' }, '←'),
+      h('a', { class: 'btn btn-ghost btn-sm', href: backHref, 'aria-label': 'Back' }, '←'),
       h('h1', { class: 'bold' }, title),
     ),
     form,

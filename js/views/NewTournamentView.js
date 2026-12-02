@@ -29,7 +29,7 @@ export class NewTournamentView extends View {
       );
       if (!tournament) return;
       this.ctx.tournaments.save(tournament);
-      Router.go(`/tournament/${tournament.id}`);
+      Router.go(this.role.path('tournament', tournament.id));
     };
 
     return formShell(
@@ -42,6 +42,7 @@ export class NewTournamentView extends View {
         field('Match format', format),
         h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Create tournament'),
       ),
+      this.role.href(),
     );
   }
 }

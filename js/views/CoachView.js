@@ -5,10 +5,6 @@ import { MatchView } from './MatchView.js';
 
 /** Same live picture as the scorer, but for decisions: subs, timeouts, lineups, notes. */
 export class CoachView extends MatchView {
-  get role() {
-    return 'coach';
-  }
-
   /** Tap an on-court player to substitute them. */
   onCourtSelect() {
     return (side, playerId) => SubstitutionDialog.open(this.controller, side, playerId);

@@ -19,7 +19,6 @@ const TABS = [
  * Everything the scorer and coach screens have in common. Subclasses fill in
  * the role-specific parts (template-method pattern):
  *
- *   role                   'scorer' | 'coach'
  *   controls()             the panel under the scoreboard
  *   onCourtSelect()        what tapping an on-court player does (or null)
  *   courtFooter(side)      extra content under a team's court
@@ -42,9 +41,6 @@ export class MatchView extends View {
   }
 
   // ---- hooks ------------------------------------------------------------
-  get role() {
-    throw new Error('role not implemented');
-  }
   controls() {
     return null;
   }
@@ -93,26 +89,16 @@ export class MatchView extends View {
   }
 
   #header() {
-    const { id } = this.match;
-    const back = this.match.tournamentId ? `#/tournament/${this.match.tournamentId}` : '#/';
-    const roleLink = (role, label) =>
-      h(
-        'a',
-        {
-          class: cx('btn btn-sm', this.role === role && 'btn-primary'),
-          href: `#/match/${id}/${role}`,
-          'aria-current': this.role === role ? 'page' : null,
-        },
-        label,
-      );
+    const { role } = this;
+    const { tournamentId } = this.match;
+    const back = tournamentId ? role.href('tournament', tournamentId) : role.href();
 
     return h(
       'header',
-      { class: 'sticky-top bg-surface border-b flex items-center gap-3 px-3 py-2' },
+      { class: `side-${role.id} sticky-top bg-surface border-b flex items-center gap-3 px-3 py-2` },
       h('a', { class: 'btn btn-ghost btn-sm', href: back, 'aria-label': 'Back' }, '←'),
       h('span', { class: 'grow truncate bold text-sm' }, this.match.title),
-      roleLink('scorer', 'Scorer'),
-      roleLink('coach', 'Coach'),
+      h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
     );
   }
 
@@ -183,7 +169,7 @@ export class MatchView extends View {
       'main',
       { class: 'flex col gap-4 p-4 items-center text-center' },
       h('h1', {}, 'Match not found'),
-      h('a', { class: 'btn btn-primary', href: '#/' }, 'Home'),
+      h('a', { class: 'btn btn-primary', href: this.role.href() }, 'Home'),
     );
   }
 }

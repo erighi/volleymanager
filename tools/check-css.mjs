@@ -42,8 +42,13 @@ for (const file of walk(join(root, 'js'), '.js')) {
     }
   }
 }
-// classes assembled at runtime, e.g. `side-${side}`
-['side-home', 'side-away'].forEach((c) => used.add(c));
+// Classes assembled at runtime, e.g. `side-${side}`: a template ending in `prefix-${...}`
+// counts every defined class with that prefix as used.
+const prefixes = new Set();
+for (const file of walk(join(root, 'js'), '.js')) {
+  for (const m of readFileSync(file, 'utf8').matchAll(/([a-z][a-z0-9]*-)\$\{/g)) prefixes.add(m[1]);
+}
+for (const c of defined) if ([...prefixes].some((p) => c.startsWith(p))) used.add(c);
 
 // ---- class state flags toggled in JS, matched by css modifiers --------------
 const missing = [...used].filter((c) => !defined.has(c)).sort();

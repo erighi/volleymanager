@@ -2,7 +2,7 @@
  * Offline-first service worker.
  * Bump VERSION when any asset changes so clients pick up the new shell.
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `volley-keeper-${VERSION}`;
 
 const ASSETS = [
@@ -28,6 +28,7 @@ const ASSETS = [
   'js/core/View.js',
   'js/core/dom.js',
   'js/core/uid.js',
+  'js/roles/Role.js',
   'js/models/Match.js',
   'js/models/MatchConfig.js',
   'js/models/MatchState.js',
@@ -45,11 +46,14 @@ const ASSETS = [
   'js/ui/Modal.js',
   'js/ui/Toast.js',
   'js/ui/dialogs.js',
+  'js/views/CoachHomeView.js',
   'js/views/CoachView.js',
   'js/views/HomeView.js',
   'js/views/MatchView.js',
   'js/views/NewMatchView.js',
   'js/views/NewTournamentView.js',
+  'js/views/RoleSelectView.js',
+  'js/views/ScorerHomeView.js',
   'js/views/ScorerView.js',
   'js/views/TournamentView.js',
   'js/views/formKit.js',

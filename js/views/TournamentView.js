@@ -21,6 +21,11 @@ export class TournamentView extends View {
     return this.tournament?.name ?? 'Tournament';
   }
 
+  /** Label on a started fixture's button: scorers score, coaches follow. */
+  get openLabel() {
+    return this.role.id === 'scorer' ? 'Score' : 'Follow';
+  }
+
   render() {
     const t = this.tournament;
     if (!t) {
@@ -28,7 +33,7 @@ export class TournamentView extends View {
         'main',
         { class: 'flex col gap-4 p-4 items-center' },
         h('h1', {}, 'Tournament not found'),
-        h('a', { class: 'btn btn-primary', href: '#/' }, 'Home'),
+        h('a', { class: 'btn btn-primary', href: this.role.href() }, 'Home'),
       );
     }
     const matches = new Map(this.ctx.matches.all().map((m) => [m.id, m]));
@@ -39,7 +44,7 @@ export class TournamentView extends View {
       h(
         'header',
         { class: 'flex items-center gap-2' },
-        h('a', { class: 'btn btn-ghost btn-sm', href: '#/', 'aria-label': 'Back' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-sm', href: this.role.href(), 'aria-label': 'Back' }, '←'),
         h('h1', { class: 'bold truncate' }, t.name),
       ),
       this.#standings(t, matches),
@@ -140,8 +145,7 @@ export class TournamentView extends View {
       h(
         'div',
         { class: 'flex gap-2' },
-        h('a', { class: 'btn btn-sm grow', href: `#/match/${match.id}/scorer` }, 'Scorer'),
-        h('a', { class: 'btn btn-sm grow', href: `#/match/${match.id}/coach` }, 'Coach'),
+        h('a', { class: 'btn btn-sm grow', href: this.role.href('match', match.id) }, this.openLabel),
       ),
     );
   }
@@ -157,7 +161,7 @@ export class TournamentView extends View {
     fixture.matchId = match.id;
     this.ctx.matches.save(match);
     this.ctx.tournaments.save(t);
-    Router.go(`/match/${match.id}/scorer`);
+    Router.go(this.role.path('match', match.id));
   }
 
   #teams(t) {

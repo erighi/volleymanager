@@ -12,29 +12,41 @@ npm run check:css    # CSS contract + service-worker asset list
 
 Service workers need `https://` or `localhost`. To install on a phone, host the folder on any static HTTPS host (GitHub Pages, Netlify, ...) and use "Add to Home Screen".
 
-## Two views, one screen
+## Two roles
 
-`MatchView` owns everything the scorer and coach share: header, scoreboard, set flow (between sets / final), tabs, courts, stats, log and live sync. Subclasses override only the differences:
+The app opens on a picker: **Scorer** or **Coach**. Each role has its own URL space, so links, reloads and deep links never cross over, and there is no role toggle inside a match.
 
-| Hook | `ScorerView` | `CoachView` |
-| --- | --- | --- |
-| `controls()` | big +1 buttons, timeout, undo | timeouts, subs counter, note |
-| `onCourtSelect()` | select player to credit | open substitution dialog |
-| `courtFooter(side)` | Attack / Ace / Block / Opp. error | none |
-| `onStartSet()` | start with defaults | lineup + first-serve dialog |
+```
+#/                         role picker (every launch)
+#/scorer                   scorer home         #/coach                   coach home
+#/scorer/new-match         ...                 #/coach/new-match         ...
+#/scorer/tournament/:id    ...                 #/coach/tournament/:id    ...
+#/scorer/match/:id         ScorerView          #/coach/match/:id         CoachView
+```
 
-Open the same match in two tabs or devices on the same origin and the coach tab updates as the scorer scores (via the `storage` event).
+Shared code lives in base classes; each role overrides only what differs (template-method pattern):
+
+| Base class | Hooks | Scorer | Coach |
+| --- | --- | --- | --- |
+| `HomeView` | `canCreateMatch`, `canCreateTournament`, `canDeleteMatch`, `openLabel` | `ScorerHomeView` | `CoachHomeView` |
+| `MatchView` | `controls()`, `onCourtSelect()`, `courtFooter(side)`, `onStartSet()` | `ScorerView` | `CoachView` |
+
+Roles are registered in `App.js` (`ROLE_VIEWS`). To change what a role can see or do, override a hook in its subclass; to add a hook, add a default to the base class.
+
+Open the same match as scorer on one tab and coach on another (same browser) and the coach tab updates live as points are entered.
 
 ## Architecture
 
 ```
 js/
+  roles/        Role (id, label, colours, path helpers): SCORER, COACH
   core/         EventEmitter, JsonStore, Repository, Router, Component, View, Selection, dom helpers
   models/       Player, Team, MatchConfig, Match, MatchState, Tournament   (pure, no DOM)
   controllers/  MatchController     (command in -> validate -> persist -> emit change)
   components/   Scoreboard, Court, StatsTable, EventLog, Tabs             (render-only)
   ui/           Modal, Toast, dialogs
-  views/        Home, NewMatch, NewTournament, Tournament, MatchView -> ScorerView / CoachView
+  views/        RoleSelect, HomeView -> Scorer/CoachHomeView, MatchView -> ScorerView/CoachView,
+                NewMatch, NewTournament, Tournament (shared, role-aware links)
   App.js        composition root (services, routes, view swapping)
 ```
 
@@ -64,7 +76,7 @@ Rules of thumb:
 ## Extending
 
 - New atom: add one line to `atoms.css`, use it, run `check:css`.
-- New screen: subclass `View`, register it in `App` with `.add('/path', MyView)`.
+- New screen: subclass `View`, register it in `App.#registerRoutes`. Role-scoped routes get `{ role }` in `params`, so use `this.role.href(...)` for links.
 - New scoring event: add a case to `MatchState.apply`, a command on `MatchController`, a test.
 - New asset: add it to `ASSETS` in `sw.js` and bump `VERSION`.
 

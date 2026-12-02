@@ -43,7 +43,7 @@ export class NewMatchView extends View {
       });
       if (!match) return;
       this.ctx.matches.save(match);
-      Router.go(`/match/${match.id}/scorer`);
+      Router.go(this.role.path('match', match.id));
     };
 
     return formShell(
@@ -57,6 +57,7 @@ export class NewMatchView extends View {
         field('First serve', serve),
         h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Start match'),
       ),
+      this.role.href(),
     );
   }
 }

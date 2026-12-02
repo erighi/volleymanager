@@ -36,6 +36,10 @@
 }
 a.card:active { filter: brightness(1.15); }
 
+/* ---- role picker card ---- */
+.role-card { border-left: 6px solid var(--side); min-height: 6rem; transition: transform 80ms ease; }
+.role-card:active { transform: scale(0.98); }
+
 /* ---- chip / pill ---- */
 .chip {
   display: inline-flex;
@@ -49,6 +53,7 @@ a.card:active { filter: brightness(1.15); }
 }
 .chip-live { background: var(--c-danger); color: #fff; }
 .chip-done { background: var(--c-accent); color: var(--c-on-accent); }
+.chip-role { background: var(--side); color: #fff; }
 
 /* ---- pips (timeouts / subs used) ---- */
 .pip {

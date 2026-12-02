@@ -4,10 +4,6 @@ import { MatchView } from './MatchView.js';
 
 /** Fast, thumb-friendly point entry. Optionally credits a tapped player. */
 export class ScorerView extends MatchView {
-  get role() {
-    return 'scorer';
-  }
-
   onCourtSelect() {
     return (side, playerId) => this.selection.toggle(side, playerId);
   }
