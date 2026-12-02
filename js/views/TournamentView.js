@@ -1,0 +1,190 @@
+import { cx, h } from '../core/dom.js';
+import { Router } from '../core/Router.js';
+import { View } from '../core/View.js';
+import { Match } from '../models/Match.js';
+import { RosterDialog } from '../ui/dialogs.js';
+import { Toast } from '../ui/Toast.js';
+
+export class TournamentView extends View {
+  constructor(ctx, params) {
+    super(ctx, params);
+    this.tournament = ctx.tournaments.get(params.id);
+    this.own(ctx.matches.on('change', () => this.refresh())).own(
+      ctx.tournaments.on('change', () => {
+        this.tournament = ctx.tournaments.get(params.id);
+        this.refresh();
+      }),
+    );
+  }
+
+  get title() {
+    return this.tournament?.name ?? 'Tournament';
+  }
+
+  render() {
+    const t = this.tournament;
+    if (!t) {
+      return h(
+        'main',
+        { class: 'flex col gap-4 p-4 items-center' },
+        h('h1', {}, 'Tournament not found'),
+        h('a', { class: 'btn btn-primary', href: '#/' }, 'Home'),
+      );
+    }
+    const matches = new Map(this.ctx.matches.all().map((m) => [m.id, m]));
+
+    return h(
+      'main',
+      { class: 'flex col gap-5 p-4 mx-auto w-full max-w-lg' },
+      h(
+        'header',
+        { class: 'flex items-center gap-2' },
+        h('a', { class: 'btn btn-ghost btn-sm', href: '#/', 'aria-label': 'Back' }, '←'),
+        h('h1', { class: 'bold truncate' }, t.name),
+      ),
+      this.#standings(t, matches),
+      this.#fixtures(t, matches),
+      this.#teams(t),
+    );
+  }
+
+  #standings(t, matches) {
+    const rows = t.standings(matches);
+    return h(
+      'section',
+      { class: 'card flex col gap-3 overflow-auto' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'Standings'),
+      h(
+        'table',
+        { class: 'table text-sm tabular' },
+        h(
+          'thead',
+          {},
+          h(
+            'tr',
+            {},
+            ...['Team', 'P', 'W', 'L', 'Sets', 'Pts'].map((label) => h('th', {}, label)),
+          ),
+        ),
+        h(
+          'tbody',
+          {},
+          rows.map((r, index) =>
+            h(
+              'tr',
+              { class: cx(index === 0 && r.played > 0 && 'is-leader') },
+              h('td', { class: 'truncate' }, r.team.name),
+              h('td', {}, String(r.played)),
+              h('td', {}, String(r.wins)),
+              h('td', {}, String(r.losses)),
+              h('td', {}, `${r.setsFor}–${r.setsAgainst}`),
+              h('td', { class: 'bold' }, String(r.points)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  #fixtures(t, matches) {
+    return h(
+      'section',
+      { class: 'flex col gap-3' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'Fixtures'),
+      t.rounds().map(([round, fixtures]) =>
+        h(
+          'div',
+          { class: 'flex col gap-2' },
+          h('h3', { class: 'text-xs text-muted upper' }, `Round ${round}`),
+          fixtures.map((fixture) => this.#fixture(t, fixture, matches.get(fixture.matchId))),
+        ),
+      ),
+    );
+  }
+
+  #fixture(t, fixture, match) {
+    const home = t.team(fixture.homeId);
+    const away = t.team(fixture.awayId);
+    const names = h(
+      'span',
+      { class: 'grow truncate text-sm' },
+      h('span', { class: 'bold' }, home.name),
+      ' vs ',
+      h('span', { class: 'bold' }, away.name),
+    );
+
+    if (!match) {
+      return h(
+        'div',
+        { class: 'card p-3 flex items-center gap-3' },
+        names,
+        h('button', { class: 'btn btn-primary btn-sm', onClick: () => this.#start(t, fixture) }, 'Start'),
+      );
+    }
+
+    const { state } = match;
+    const finished = state.status === 'finished';
+    return h(
+      'div',
+      { class: 'card p-3 flex col gap-2' },
+      h(
+        'div',
+        { class: 'flex items-center gap-3' },
+        names,
+        h(
+          'span',
+          { class: cx('chip tabular', finished ? 'chip-done' : 'chip-live') },
+          `${state.setsWon.home}–${state.setsWon.away}`,
+        ),
+      ),
+      h(
+        'div',
+        { class: 'flex gap-2' },
+        h('a', { class: 'btn btn-sm grow', href: `#/match/${match.id}/scorer` }, 'Scorer'),
+        h('a', { class: 'btn btn-sm grow', href: `#/match/${match.id}/coach` }, 'Coach'),
+      ),
+    );
+  }
+
+  #start(t, fixture) {
+    const match = Match.create({
+      config: t.config,
+      home: t.team(fixture.homeId),
+      away: t.team(fixture.awayId),
+      tournamentId: t.id,
+      fixtureId: fixture.id,
+    });
+    fixture.matchId = match.id;
+    this.ctx.matches.save(match);
+    this.ctx.tournaments.save(t);
+    Router.go(`/match/${match.id}/scorer`);
+  }
+
+  #teams(t) {
+    return h(
+      'section',
+      { class: 'flex col gap-3' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'Teams'),
+      t.teams.map((team) =>
+        h(
+          'div',
+          { class: 'card p-3 flex items-center gap-3' },
+          h('span', { class: 'grow truncate bold' }, team.name),
+          h('span', { class: 'text-xs text-muted' }, `${team.players.length} players`),
+          h(
+            'button',
+            {
+              class: 'btn btn-sm',
+              onClick: () =>
+                RosterDialog.open(team, () => {
+                  this.ctx.tournaments.save(t);
+                  Toast.show('Roster saved. Applies to matches not yet started.');
+                }),
+            },
+            'Roster',
+          ),
+        ),
+      ),
+    );
+  }
+}

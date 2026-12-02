@@ -1,0 +1,78 @@
+/*
+ * Atoms: one class = one declaration (or one tight idea).
+ * Scales come from tokens.css, so `gap-3` always means --s-3.
+ * Compose them in markup; reach for components.css only when state is involved.
+ */
+
+/* ---- display & layout ---- */
+.flex { display: flex; }
+.grid { display: grid; }
+.col { flex-direction: column; }
+.wrap { flex-wrap: wrap; }
+.grow { flex: 1 1 0; min-width: 0; }
+.shrink-0 { flex-shrink: 0; }
+.sticky-top { position: sticky; top: 0; z-index: 5; }
+.overflow-auto { overflow: auto; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- alignment ---- */
+.items-center { align-items: center; }
+.justify-center { justify-content: center; }
+.justify-between { justify-content: space-between; }
+.self-center { align-self: center; }
+.mx-auto { margin-inline: auto; }
+
+/* ---- grid columns ---- */
+.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cols-auto { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+
+/* ---- sizing ---- */
+.w-full { width: 100%; }
+.max-w-lg { max-width: 64rem; }
+.max-w-sm { max-width: 28rem; }
+
+/* ---- spacing: gap, padding, margin ---- */
+.gap-1 { gap: var(--s-1); }
+.gap-2 { gap: var(--s-2); }
+.gap-3 { gap: var(--s-3); }
+.gap-4 { gap: var(--s-4); }
+.gap-5 { gap: var(--s-5); }
+
+.p-3 { padding: var(--s-3); }
+.p-4 { padding: var(--s-4); }
+.px-2 { padding-inline: var(--s-2); }
+.px-3 { padding-inline: var(--s-3); }
+.py-2 { padding-block: var(--s-2); }
+.py-3 { padding-block: var(--s-3); }
+
+/* ---- typography ---- */
+.text-xs { font-size: var(--t-xs); }
+.text-sm { font-size: var(--t-sm); }
+.text-lg { font-size: var(--t-lg); }
+.text-xl { font-size: var(--t-xl); }
+.text-score { font-size: var(--t-score); line-height: 1; }
+.bold { font-weight: 700; }
+.upper { text-transform: uppercase; letter-spacing: 0.06em; }
+.tabular { font-variant-numeric: tabular-nums; }
+.text-center { text-align: center; }
+
+/* ---- colour: text ---- */
+.text-muted { color: var(--c-muted); }
+.text-side { color: var(--side); }
+
+/* ---- colour: background ---- */
+.bg-surface { background: var(--c-surface); }
+
+/* ---- side theming: set --side for a whole subtree ---- */
+.side-home { --side: var(--c-home); }
+.side-away { --side: var(--c-away); }
+
+/* ---- borders & radius ---- */
+.border { border: 1px solid var(--c-line); }
+.border-b { border-bottom: 1px solid var(--c-line); }
+.border-side { border: 2px solid var(--side); }
+.rounded-sm { border-radius: var(--r-sm); }
+.rounded { border-radius: var(--r-md); }
+
+/* ---- misc ---- */
