@@ -14,21 +14,22 @@ export class EventLog extends Component {
       'section',
       { class: 'card flex col', 'aria-label': 'Match log' },
       entries.length
-        ? entries.map((entry) =>
-            h(
+        ? entries.map((entry) => {
+            const isEnd = entry.type === 'setEnd' || entry.type === 'matchEnd';
+            return h(
               'div',
               {
                 class: cx(
                   'log-row flex justify-between items-center gap-3 py-2 text-sm',
                   entry.side && `side-${entry.side}`,
-                  entry.type === 'setEnd' && 'is-set-end px-2 rounded-sm',
+                  isEnd && 'is-set-end px-2 rounded-sm',
                 ),
               },
               h('span', { class: 'text-muted text-xs shrink-0' }, entry.set ? `S${entry.set}` : ''),
               h('span', { class: cx('grow', entry.side && entry.type === 'point' && 'text-side') }, entry.text),
               h('span', { class: 'tabular bold shrink-0' }, entry.score),
-            ),
-          )
+            );
+          })
         : h('p', { class: 'text-sm text-muted' }, 'Nothing has happened yet.'),
     );
   }

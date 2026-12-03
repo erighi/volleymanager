@@ -53,7 +53,12 @@ export class HomeView extends View {
           h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
         ),
         h('p', { class: 'text-sm text-muted' }, role.tagline),
-        h('a', { class: 'text-xs text-side bold', href: '#/' }, 'Switch view'),
+        h(
+          'div',
+          { class: 'flex gap-4 text-xs bold text-side' },
+          h('a', { href: '#/' }, 'Switch view'),
+          h('a', { href: role.href('settings') }, 'Settings'),
+        ),
       ),
       this.#actions(),
       this.#section('Matches', matches.map((m) => this.#matchCard(m)), 'No matches yet.'),
@@ -102,7 +107,7 @@ export class HomeView extends View {
         h(
           'span',
           { class: 'text-sm text-muted tabular' },
-          `Sets ${state.setsWon.home}–${state.setsWon.away} · Set ${state.current.number}: ${state.current.score.home}–${state.current.score.away}`,
+          `${match.config.name} · Sets ${state.setsWon.home}–${state.setsWon.away} · Set ${state.current.number}: ${state.current.score.home}–${state.current.score.away}`,
         ),
       ),
       h(

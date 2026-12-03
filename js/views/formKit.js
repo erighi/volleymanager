@@ -1,5 +1,4 @@
 import { h } from '../core/dom.js';
-import { MatchConfig } from '../models/MatchConfig.js';
 import { DomainError } from '../models/errors.js';
 import { Toast } from '../ui/Toast.js';
 
@@ -26,18 +25,44 @@ export const formShell = (title, form, backHref) =>
     form,
   );
 
-export const formatSelect = (selected = 3) =>
-  h(
-    'select',
-    { class: 'select', name: 'bestOf' },
-    [
-      [1, 'Single set'],
-      [3, 'Best of 3'],
-      [5, 'Best of 5'],
-    ].map(([value, label]) => h('option', { value, selected: value === selected }, label)),
-  );
+/**
+ * Ruleset dropdown with a live one-line preview and a link to manage rulesets.
+ * Returns { node, selected() } where selected() is the chosen Ruleset.
+ */
+export function rulesetPicker(library, role, selectedId = library.default.id) {
+  const editable = library.editable();
+  const groups = [
+    ['Built-in', library.builtIns()],
+    ['Templates', editable.filter((r) => r.template)],
+    ['My rulesets', editable.filter((r) => !r.template)],
+  ].filter(([, list]) => list.length);
 
-export const readConfig = (select) => new MatchConfig({ bestOf: Number(select.value) });
+  const select = h(
+    'select',
+    { class: 'select', 'aria-label': 'Ruleset' },
+    groups.map(([label, list]) =>
+      h(
+        'optgroup',
+        { label },
+        list.map((r) => h('option', { value: r.id, selected: r.id === selectedId }, r.name)),
+      ),
+    ),
+  );
+  const summary = h('span', { class: 'text-xs text-muted' });
+  const update = () => (summary.textContent = library.get(select.value)?.config.summary() ?? '');
+  select.addEventListener('change', update);
+  update();
+
+  const node = h(
+    'div',
+    { class: 'flex col gap-1' },
+    h('span', { class: 'text-sm text-muted' }, 'Ruleset'),
+    select,
+    summary,
+    h('a', { class: 'text-xs bold text-side', href: role.href('settings') }, 'Manage rulesets'),
+  );
+  return { node, selected: () => library.get(select.value) };
+}
 
 /** Run `action`; show rule errors as a toast instead of crashing. */
 export function attempt(action) {

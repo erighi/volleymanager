@@ -114,7 +114,7 @@ export class MatchView extends View {
         h('span', { class: 'text-xs upper text-muted' }, 'Match over'),
         h('span', { class: 'text-xl bold text-side' }, `${winner} win`),
         h('span', { class: 'text-lg tabular' }, `${state.setsWon.home}–${state.setsWon.away}`),
-        h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last point'),
+        h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last action'),
       );
     }
     return h(
@@ -126,7 +126,7 @@ export class MatchView extends View {
         { class: 'btn btn-primary btn-lg w-full', onClick: () => this.onStartSet() },
         `Start set ${state.nextSetNumber}`,
       ),
-      h('button', { class: 'btn btn-sm btn-ghost', onClick: () => this.controller.undo() }, 'Undo last point'),
+      h('button', { class: 'btn btn-sm btn-ghost', onClick: () => this.controller.undo() }, 'Undo last action'),
     );
   }
 
@@ -152,15 +152,16 @@ export class MatchView extends View {
   /** Timeout button shared by both roles. */
   timeoutButton(side, extraClass = '') {
     const { state, config } = this.match;
-    const left = config.timeoutsPerSet - (state.current?.timeouts[side] ?? 0);
+    const limit = config.timeoutsPerSet;
+    const left = limit === null ? null : limit - (state.current?.timeouts[side] ?? 0);
     return h(
       'button',
       {
         class: cx('btn', extraClass),
-        disabled: !state.isLive || left <= 0,
+        disabled: !state.isLive || (left !== null && left <= 0),
         onClick: () => this.controller.timeout(side),
       },
-      `Timeout (${left})`,
+      `Timeout (${left ?? '∞'})`,
     );
   }
 

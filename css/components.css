@@ -143,6 +143,32 @@ button.slot:active { transform: scale(0.96); }
 }
 .textarea { min-height: 8rem; resize: vertical; font-family: var(--font-mono); }
 
+/* ---- segmented control (settings) ---- */
+.seg {
+  display: flex;
+  gap: var(--s-1);
+  padding: var(--s-1);
+  background: var(--c-raised);
+  border-radius: var(--r-md);
+}
+.seg-item {
+  flex: 1;
+  min-height: calc(var(--tap) - 0.5rem);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--c-muted);
+  font-weight: 600;
+}
+.seg-item[aria-checked='true'] {
+  background: var(--c-surface);
+  color: var(--c-text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+
+/* ---- checkbox ---- */
+.check { width: 1.5rem; height: 1.5rem; accent-color: var(--c-accent); }
+
 /* ---- table ---- */
 .table th,
 .table td { padding: var(--s-2); text-align: center; border-bottom: 1px solid var(--c-line); }

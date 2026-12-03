@@ -23,6 +23,8 @@ export class MatchState {
     this.log = [];
     this.stats = new Map();
     this.reasonTotals = { home: {}, away: {} };
+    /** Match clock: runs from the first point until the match ends. */
+    this.clock = { startedAt: null, endedAt: null };
   }
 
   static replay(match) {
@@ -67,6 +69,21 @@ export class MatchState {
     return this.match.team(side).players.filter((p) => !onCourt.has(p.id));
   }
 
+  elapsedMs(now = Date.now()) {
+    if (this.clock.startedAt == null) return 0;
+    return Math.max(0, (this.clock.endedAt ?? now) - this.clock.startedAt);
+  }
+
+  /** Milliseconds left on the time limit, or null when there is no limit. */
+  timeLeftMs(now = Date.now()) {
+    const limit = this.config.timeLimitMs;
+    return limit === null ? null : Math.max(0, limit - this.elapsedMs(now));
+  }
+
+  isTimeUp(now = Date.now()) {
+    return this.timeLeftMs(now) === 0 && this.status !== 'finished';
+  }
+
   // ---- reducer ----------------------------------------------------------
 
   apply(event) {
@@ -81,6 +98,10 @@ export class MatchState {
         return this.#sub(event);
       case 'note':
         return this.#note(event);
+      case 'endSet':
+        return this.#endSet(event);
+      case 'endMatch':
+        return this.#endMatch(event);
       default:
         throw new DomainError(`Unknown event "${event.type}"`);
     }
@@ -127,6 +148,7 @@ export class MatchState {
       throw new DomainError('That player is not on this team');
     }
 
+    if (this.clock.startedAt == null) this.clock.startedAt = event.t ?? null;
     set.score[side] += 1;
     if (side !== set.serving) {
       // Side-out: the receiving team wins the rally, rotates and serves.
@@ -155,7 +177,8 @@ export class MatchState {
   #timeout(event) {
     const set = this.#liveSet();
     this.#assertSide(event.side);
-    if (set.timeouts[event.side] >= this.config.timeoutsPerSet) {
+    const timeoutLimit = this.config.timeoutsPerSet;
+    if (timeoutLimit !== null && set.timeouts[event.side] >= timeoutLimit) {
       throw new DomainError('No timeouts left this set');
     }
     set.timeouts[event.side] += 1;
@@ -166,7 +189,8 @@ export class MatchState {
     const set = this.#liveSet();
     const { side, outId, inId } = event;
     this.#assertSide(side);
-    if (set.subs[side] >= this.config.subsPerSet) {
+    const subLimit = this.config.subsPerSet;
+    if (subLimit !== null && set.subs[side] >= subLimit) {
       throw new DomainError('No substitutions left this set');
     }
     const team = this.match.team(side);
@@ -191,15 +215,26 @@ export class MatchState {
 
   // ---- helpers ----------------------------------------------------------
 
+  /** Automatic set end: target with a winBy lead, or the cap if one is set. */
   #checkSetEnd(set, side, event) {
+    if (!this.config.isAutomatic) return; // open rules: the scorer ends sets
     const target = this.config.targetFor(set.number);
+    const cap = this.config.capFor(set.number);
     const mine = set.score[side];
     const theirs = set.score[otherSide(side)];
-    if (mine < target || mine - theirs < this.config.winBy) return;
+    const reachedCap = cap !== null && mine >= cap;
+    const wonByMargin = mine >= target && mine - theirs >= this.config.winBy;
+    if (reachedCap || wonByMargin) this.#finishSet(set, side, event);
+  }
 
+  #finishSet(set, side, event) {
     set.winner = side;
     this.setsWon[side] += 1;
-    if (this.setsWon[side] >= this.config.setsToWin) this.winner = side;
+    const needed = this.config.setsToWin;
+    if (needed !== null && this.setsWon[side] >= needed) {
+      this.winner = side;
+      this.clock.endedAt = event.t ?? null;
+    }
     const result = `${set.score.home}–${set.score.away}`;
     this.log.push({
       id: event.id,
@@ -208,6 +243,33 @@ export class MatchState {
       side,
       text: `Set ${set.number} to ${this.#name(side)} (${result})`,
       score: result,
+    });
+  }
+
+  /** Manual: the scorer closes the live set; the leader takes it. */
+  #endSet(event) {
+    const set = this.#liveSet();
+    if (this.config.isAutomatic) throw new DomainError('Sets end automatically under these rules');
+    const { home, away } = set.score;
+    if (home === away) throw new DomainError('The score is level, so there is no set winner yet');
+    this.#finishSet(set, home > away ? 'home' : 'away', event);
+  }
+
+  /** Manual: close the match between sets; the side with more sets wins. */
+  #endMatch(event) {
+    if (this.winner) throw new DomainError('The match is already finished');
+    if (this.isLive) throw new DomainError('End the current set first');
+    const { home, away } = this.setsWon;
+    if (home === away) throw new DomainError('Sets are level, so there is no match winner yet');
+    this.winner = home > away ? 'home' : 'away';
+    this.clock.endedAt = event.t ?? null;
+    this.log.push({
+      id: event.id,
+      type: 'matchEnd',
+      set: this.current?.number ?? 0,
+      side: this.winner,
+      text: `Match to ${this.#name(this.winner)} (${home}–${away} in sets)`,
+      score: `${home}–${away}`,
     });
   }
 

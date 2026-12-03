@@ -19,7 +19,7 @@ export class SubstitutionDialog {
       h(
         'div',
         { class: `side-${side} flex col gap-3` },
-        h('p', { class: 'text-sm text-muted' }, `Substitutions used: ${used} of ${max}`),
+        h('p', { class: 'text-sm text-muted' }, `Substitutions used: ${used} of ${max ?? 'unlimited'}`),
         bench.length
           ? h(
               'div',
@@ -29,7 +29,7 @@ export class SubstitutionDialog {
                   'button',
                   {
                     class: 'btn btn-side flex col',
-                    disabled: used >= max,
+                    disabled: max !== null && used >= max,
                     onClick: () => controller.substitute(side, outId, p.id) && close(),
                   },
                   h('span', { class: 'text-lg bold' }, String(p.number)),

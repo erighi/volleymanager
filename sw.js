@@ -2,7 +2,7 @@
  * Offline-first service worker.
  * Bump VERSION when any asset changes so clients pick up the new shell.
  */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `volley-keeper-${VERSION}`;
 
 const ASSETS = [
@@ -24,6 +24,7 @@ const ASSETS = [
   'js/core/Repository.js',
   'js/core/Router.js',
   'js/core/Selection.js',
+  'js/core/Settings.js',
   'js/core/Storage.js',
   'js/core/View.js',
   'js/core/dom.js',
@@ -33,14 +34,19 @@ const ASSETS = [
   'js/models/MatchConfig.js',
   'js/models/MatchState.js',
   'js/models/Player.js',
+  'js/models/Ruleset.js',
+  'js/models/RulesetLibrary.js',
   'js/models/Team.js',
   'js/models/Tournament.js',
   'js/models/constants.js',
+  'js/models/presets.js',
   'js/models/errors.js',
   'js/controllers/MatchController.js',
   'js/components/Court.js',
   'js/components/EventLog.js',
+  'js/components/MatchClock.js',
   'js/components/Scoreboard.js',
+  'js/components/Segmented.js',
   'js/components/StatsTable.js',
   'js/components/Tabs.js',
   'js/ui/Modal.js',
@@ -53,8 +59,10 @@ const ASSETS = [
   'js/views/NewMatchView.js',
   'js/views/NewTournamentView.js',
   'js/views/RoleSelectView.js',
+  'js/views/RulesetFormView.js',
   'js/views/ScorerHomeView.js',
   'js/views/ScorerView.js',
+  'js/views/SettingsView.js',
   'js/views/TournamentView.js',
   'js/views/formKit.js',
 ];

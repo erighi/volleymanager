@@ -1,12 +1,23 @@
 import { Component } from '../core/Component.js';
 import { cx, h } from '../core/dom.js';
+import { MatchClock } from './MatchClock.js';
 
 const pips = (max, used) =>
-  h(
-    'span',
-    { class: 'flex gap-1', 'aria-label': `${used} of ${max} used` },
-    Array.from({ length: max }, (_, i) => h('span', { class: cx('pip', i < used && 'is-used') })),
-  );
+  max === null
+    ? h('span', { class: 'text-xs text-muted tabular', 'aria-label': `${used} timeouts used, unlimited` }, `${used} used`)
+    : h(
+        'span',
+        { class: 'flex gap-1', 'aria-label': `${used} of ${max} used` },
+        Array.from({ length: max }, (_, i) => h('span', { class: cx('pip', i < used && 'is-used') })),
+      );
+
+/** "First to 21 · cap 23", or "Open set" when the scorer decides. */
+const targetText = (config, setNumber) => {
+  const target = config.targetFor(setNumber);
+  if (target === null) return 'Open set';
+  const cap = config.capFor(setNumber);
+  return `First to ${target}${cap ? ` · cap ${cap}` : ''}`;
+};
 
 /** Shared by both views: names, set score, sets won, server, timeout pips. */
 export class Scoreboard extends Component {
@@ -51,7 +62,13 @@ export class Scoreboard extends Component {
         status === 'finished'
           ? h('span', { class: 'chip chip-done' }, 'Final')
           : h('span', { class: 'chip chip-live' }, status === 'live' ? 'Live' : 'Between sets'),
-        h('span', {}, `First to ${match.config.targetFor(set.number)}`),
+        h('span', {}, targetText(match.config, set.number)),
+      ),
+      h(
+        'div',
+        { class: 'flex justify-between items-center text-xs text-muted' },
+        h('span', { class: 'truncate' }, match.config.name),
+        match.config.timeLimitMin === null ? null : new MatchClock(match).render(),
       ),
       h(
         'div',

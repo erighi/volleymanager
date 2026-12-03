@@ -39,10 +39,35 @@ export class ScorerView extends MatchView {
           ),
         ),
       ),
+      this.#manualControls(),
       h(
         'button',
         { class: 'btn btn-danger', onClick: () => this.controller.undo() },
         'Undo last action',
+      ),
+    );
+  }
+
+  /** Open rules have no automatic ending, so the scorer closes sets and the match. */
+  #manualControls() {
+    const { state, config } = this.match;
+    if (config.isAutomatic) return null;
+    return h(
+      'div',
+      { class: 'grid cols-2 gap-3' },
+      h(
+        'button',
+        { class: 'btn', disabled: !state.isLive, onClick: () => this.controller.endSet() },
+        'End set',
+      ),
+      h(
+        'button',
+        {
+          class: 'btn',
+          disabled: state.status !== 'between_sets',
+          onClick: () => confirm('End the match now?') && this.controller.endMatch(),
+        },
+        'End match',
       ),
     );
   }

@@ -1,7 +1,9 @@
 import { JsonStore } from './core/Storage.js';
+import { Settings } from './core/Settings.js';
 import { Repository } from './core/Repository.js';
 import { Router } from './core/Router.js';
 import { Match } from './models/Match.js';
+import { RulesetLibrary } from './models/RulesetLibrary.js';
 import { Tournament } from './models/Tournament.js';
 import { COACH, ROLES, SCORER } from './roles/Role.js';
 import { CoachHomeView } from './views/CoachHomeView.js';
@@ -10,8 +12,10 @@ import { MatchView } from './views/MatchView.js';
 import { NewMatchView } from './views/NewMatchView.js';
 import { NewTournamentView } from './views/NewTournamentView.js';
 import { RoleSelectView } from './views/RoleSelectView.js';
+import { RulesetFormView } from './views/RulesetFormView.js';
 import { ScorerHomeView } from './views/ScorerHomeView.js';
 import { ScorerView } from './views/ScorerView.js';
+import { SettingsView } from './views/SettingsView.js';
 import { TournamentView } from './views/TournamentView.js';
 
 /** The screens that differ per role. Everything else is shared. */
@@ -50,9 +54,14 @@ export class App {
     this.ctx = {
       matches: new Repository({ store, key: 'vk.matches', Model: Match }),
       tournaments: new Repository({ store, key: 'vk.tournaments', Model: Tournament }),
+      rulesets: new RulesetLibrary({ store }),
+      settings: new Settings(store),
     };
+    this.ctx.rulesets.seedTemplates();
+    this.ctx.settings.apply();
     this.ctx.matches.listenToExternalChanges();
     this.ctx.tournaments.listenToExternalChanges();
+    this.ctx.rulesets.listenToExternalChanges();
 
     this.router = new Router({
       onMatch: (ViewClass, params) => this.#show(ViewClass, params),
@@ -71,7 +80,10 @@ export class App {
         .add(role.path('new-match'), NewMatchView, { role })
         .add(role.path('new-tournament'), NewTournamentView, { role })
         .add(role.path('tournament', ':id'), TournamentView, { role })
-        .add(role.path('match', ':id'), views.match, { role });
+        .add(role.path('match', ':id'), views.match, { role })
+        .add(role.path('settings'), SettingsView, { role })
+        .add(role.path('settings', 'ruleset', 'new'), RulesetFormView, { role }) // before :id
+        .add(role.path('settings', 'ruleset', ':id'), RulesetFormView, { role });
     }
   }
 

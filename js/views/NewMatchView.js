@@ -3,7 +3,7 @@ import { Router } from '../core/Router.js';
 import { View } from '../core/View.js';
 import { Match } from '../models/Match.js';
 import { Team } from '../models/Team.js';
-import { attempt, field, formatSelect, formShell, readConfig } from './formKit.js';
+import { attempt, field, formShell, rulesetPicker } from './formKit.js';
 
 export class NewMatchView extends View {
   get title() {
@@ -16,7 +16,7 @@ export class NewMatchView extends View {
     const away = h('input', { class: 'input', value: 'Away', required: true });
     const homeRoster = h('textarea', { class: 'textarea', value: defaultRoster });
     const awayRoster = h('textarea', { class: 'textarea', value: defaultRoster });
-    const format = formatSelect(5);
+    const rules = rulesetPicker(this.ctx.rulesets, this.role);
     const serve = h(
       'select',
       { class: 'select' },
@@ -36,7 +36,7 @@ export class NewMatchView extends View {
     const submit = (event) => {
       event.preventDefault();
       const match = attempt(() => {
-        const config = readConfig(format);
+        const config = rules.selected().toConfig();
         const homeTeam = Team.fromRoster(home.value, homeRoster.value);
         const awayTeam = Team.fromRoster(away.value, awayRoster.value);
         return Match.create({ config, home: homeTeam, away: awayTeam, serving: serve.value });
@@ -53,7 +53,7 @@ export class NewMatchView extends View {
         { class: 'flex col gap-4', onSubmit: submit },
         teamBlock('home', home, homeRoster),
         teamBlock('away', away, awayRoster),
-        field('Format', format),
+        rules.node,
         field('First serve', serve),
         h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Start match'),
       ),

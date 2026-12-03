@@ -28,6 +28,16 @@ export class MatchController extends EventEmitter {
     return this.#commit(() => this.match.record('sub', { side, outId, inId }));
   }
 
+  /** Open rules only: close the current set (the leader wins it). */
+  endSet() {
+    return this.#commit(() => this.match.record('endSet'));
+  }
+
+  /** Close the match between sets (the side with more sets wins). */
+  endMatch() {
+    return this.#commit(() => this.match.record('endMatch'));
+  }
+
   note(text) {
     const trimmed = String(text).trim();
     if (!trimmed) return false;

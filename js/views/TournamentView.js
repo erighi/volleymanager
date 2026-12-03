@@ -47,6 +47,7 @@ export class TournamentView extends View {
         h('a', { class: 'btn btn-ghost btn-sm', href: this.role.href(), 'aria-label': 'Back' }, '←'),
         h('h1', { class: 'bold truncate' }, t.name),
       ),
+      h('p', { class: 'text-xs text-muted' }, `${t.config.name}: ${t.config.summary()}`),
       this.#standings(t, matches),
       this.#fixtures(t, matches),
       this.#teams(t),

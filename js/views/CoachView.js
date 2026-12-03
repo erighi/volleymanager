@@ -31,7 +31,7 @@ export class CoachView extends MatchView {
             h(
               'span',
               { class: 'text-xs text-muted text-center' },
-              `Subs ${state.current.subs[side]} / ${config.subsPerSet}`,
+              `Subs ${state.current.subs[side]} / ${config.subsPerSet ?? '∞'}`,
             ),
           ),
         ),

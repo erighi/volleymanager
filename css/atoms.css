@@ -60,6 +60,7 @@
 
 /* ---- colour: text ---- */
 .text-muted { color: var(--c-muted); }
+.text-danger { color: var(--c-danger); }
 .text-side { color: var(--side); }
 
 /* ---- colour: background ---- */
