@@ -5,7 +5,7 @@
  * which is what makes browsers install a new shell. The new worker waits until the user
  * chooses to update (see js/core/Updater.js), so a match in progress is never reloaded.
  */
-const VERSION = '0.14.0';
+const VERSION = '0.18.0';
 const CACHE = `volley-keeper-${VERSION}`;
 
 const ASSETS = [
@@ -43,10 +43,13 @@ const ASSETS = [
   'js/models/MatchConfig.js',
   'js/models/MatchDetails.js',
   'js/models/MatchState.js',
+  'js/models/LibraryPlayer.js',
   'js/models/Player.js',
+  'js/models/PlayerLibrary.js',
   'js/models/Ruleset.js',
   'js/models/RulesetLibrary.js',
   'js/models/Team.js',
+  'js/models/TeamLibrary.js',
   'js/models/Tournament.js',
   'js/models/constants.js',
   'js/models/presets.js',
@@ -60,13 +63,13 @@ const ASSETS = [
   'js/components/MiniCourt.js',
   'js/components/Breadcrumbs.js',
   'js/components/PlannedSubs.js',
-  'js/components/PlayerListEditor.js',
   'js/components/RotationPlanner.js',
   'js/components/ScoutingTable.js',
   'js/components/SetReview.js',
   'js/components/Scoreboard.js',
   'js/components/Segmented.js',
   'js/components/TeamListEditor.js',
+  'js/components/TeamRosterEditor.js',
   'js/components/Tabs.js',
   'js/components/UpdateNotice.js',
   'js/ui/Modal.js',
@@ -82,6 +85,7 @@ const ASSETS = [
   'js/views/RulesetFormView.js',
   'js/views/ScorerHomeView.js',
   'js/views/ScorerView.js',
+  'js/views/PlayersView.js',
   'js/views/SettingsView.js',
   'js/views/SpectatorView.js',
   'js/views/TeamFormView.js',

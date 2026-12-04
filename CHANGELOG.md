@@ -2,6 +2,29 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.18.0
+
+- Coach rosters carry positions and a captain. Every player of a team has a position (S setter, O opposite, H outside hitter, M middle blocker, L libero; at most 2 liberos) and one player is appointed captain. This applies to the team form and to your team in a new match. The new-match form now uses the same roster editor as the team form (pick a saved team to load its positions and captain, edit for this match only, or create a new team).
+- Position and captain show in the Teams list, on each player in Players, and in the player sheet. They are saved with the match roster and copied from the saved team. Teams saved before this need positions and a captain the next time you save them.
+
+## 0.17.1
+
+- Scorer, Court tab: the two courts now sit side by side, left court on the left, and swap when the teams change sides, so each court is under its own team's score and +1 button.
+
+## 0.17.0
+
+- Coach, new match: with no user profiles yet, any coach can use any team in the coach's library. Your team is either an existing team (picked from your teams, never changed) or a new one ("＋ Create a new team"): a new team is saved to your teams, its players join the player library, and the match gets a copy. Creating a team whose name already exists is refused with a pointer to the existing one.
+
+## 0.16.0
+
+- Coach, new match: the coach manages only their own team's roster. A "Your team is" choice (home or away) decides which side gets the team picker and roster; the opponent is just a name, with shirt numbers 1-12 to scout by. The side you choose is remembered as "us". The scorer still enters both rosters.
+
+## 0.15.0
+
+- The running version is shown at the bottom of every screen ("Volley Keeper v0.15.0").
+- Coach: a player library, independent of teams (`vk.players`, new Players screen, linked from the coach home and the Teams screen). A team now picks its players from the library and gives each a shirt number for that team, so one player can play for several teams. Renaming a player updates every team; deleting one removes them from every roster. New people can be created from the team form. Match and tournament rosters are still copies, keeping the same player ids.
+- Teams saved by earlier versions are moved into the library automatically on first load.
+
 ## 0.14.0
 
 - Only the coach keeps track of players. The scorer's record is now just the match: a point is only a side, and the unused point-type and credited-player code (and per-player stats) is removed from the match model. The scorer works from the match roster only; the team library and player scouting stay with the coach. Older records still open (the extra fields on old point events are ignored).

@@ -2,109 +2,215 @@ import { h } from '../core/dom.js';
 import { Router } from '../core/Router.js';
 import { View } from '../core/View.js';
 import { Match } from '../models/Match.js';
+import { Player } from '../models/Player.js';
+import { SIDES } from '../models/constants.js';
+import { DomainError } from '../models/errors.js';
 import { Team } from '../models/Team.js';
 import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
+import { TeamRosterEditor } from '../components/TeamRosterEditor.js';
 import { attempt, field, formShell, rulesetPicker } from './formKit.js';
 
+/**
+ * New match. The scorer types both rosters (shirt number, then name). The coach has no
+ * profile, so any team in their library is theirs: they pick one of their teams or create a
+ * new one (saved to their teams), set the roster with positions and a captain, and the
+ * opponent is just a name.
+ */
 export class NewMatchView extends View {
   get title() {
     return 'New match';
   }
 
   render() {
+    return this.role.canManageTeams ? this.#coachForm() : this.#scorerForm();
+  }
+
+  #scorerForm() {
     const defaultRoster = Team.withDefaultRoster('x').rosterText;
-    const home = h('input', { class: 'input', value: 'Home', required: true });
-    const away = h('input', { class: 'input', value: 'Away', required: true });
-    const homeRoster = h('textarea', { class: 'textarea', value: defaultRoster });
-    const awayRoster = h('textarea', { class: 'textarea', value: defaultRoster });
+    const fields = {};
     const rules = rulesetPicker(this.ctx.rulesets, this.role);
     const details = new MatchDetailsFields();
-    // Only the role that owns the team library can use it. The scorer's teams come from the match.
-    const library = this.role.canManageTeams
-      ? this.ctx.teams.all().sort((a, b) => a.name.localeCompare(b.name))
-      : [];
-    const chosen = { home: null, away: null }; // library team behind each side, if any
-    /** "My teams" dropdown: copies a library team's name and roster into the fields. */
-    const picker = (side, name, roster, label) => {
-      if (!library.length) return null;
-      const select = h(
-        'select',
-        {
-          class: 'select',
-          'aria-label': label,
-          onChange: () => {
-            const team = library.find((t) => t.id === select.value) ?? null;
-            chosen[side] = team;
-            if (!team) return;
-            name.value = team.name;
-            roster.value = team.rosterText;
-          },
-        },
-        h('option', { value: '' }, 'Type a team…'),
-        library.map((t) => h('option', { value: t.id }, t.name)),
-      );
-      return field('My teams', select);
-    };
-
-    const teamBlock = (side, name, roster) =>
-      h(
+    const block = (side) => {
+      const name = h('input', { class: 'input', value: side === 'home' ? 'Home' : 'Away', required: true });
+      const roster = h('textarea', { class: 'textarea', value: defaultRoster });
+      fields[side] = { name, roster };
+      return h(
         'fieldset',
         { class: `side-${side} border rounded p-3 flex col gap-3` },
         h('legend', { class: 'text-sm bold text-side px-2' }, side === 'home' ? 'Home team' : 'Away team'),
-        picker(side, name, roster, `${side === 'home' ? 'Home' : 'Away'} team from my teams`),
         field('Name', name),
-        field(
-          'Roster for this match',
-          roster,
-          `One per line: shirt number, then name. The first six start.${this.role.canManageTeams ? ' Changes here do not change your saved team.' : ''}`,
-        ),
+        field('Roster for this match', roster, 'One per line: shirt number, then name. The first six start.'),
       );
-
+    };
     const submit = (event) => {
       event.preventDefault();
-      const match = attempt(() => {
-        const config = rules.selected().toConfig();
-        const homeTeam = this.#matchTeam(chosen.home, home.value, homeRoster.value);
-        const awayTeam = this.#matchTeam(chosen.away, away.value, awayRoster.value);
-        return Match.create({
-          config,
-          home: homeTeam,
-          away: awayTeam,
+      this.#start(event, () =>
+        Match.create({
+          config: rules.selected().toConfig(),
+          home: Team.fromRoster(fields.home.name.value, fields.home.roster.value),
+          away: Team.fromRoster(fields.away.name.value, fields.away.roster.value),
           details: details.read(),
           role: this.role.id,
-        });
-      });
-      if (!match) return;
-      this.matches.create(match);
-      Router.go(this.role.path('match', match.id));
+        }),
+      );
     };
-
     return formShell(
       'New match',
       h(
         'form',
         { class: 'flex col gap-4', onSubmit: submit },
-        teamBlock('home', home, homeRoster),
-        teamBlock('away', away, awayRoster),
-        h(
-          'fieldset',
-          { class: 'border rounded p-3 flex col gap-3' },
-          h('legend', { class: 'text-sm bold px-2' }, 'Match details'),
-          details.render(),
-        ),
-        rules.node,
-        h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Start match'),
+        block('home'),
+        block('away'),
+        this.#detailsAndStart(details, rules),
       ),
       this.role.href(),
     );
   }
 
-  /** Match team from the typed fields; keeps the library link and player ids when a saved team was picked. */
-  #matchTeam(libraryTeam, name, rosterText) {
-    if (!libraryTeam) return Team.fromRoster(name, rosterText);
-    const team = libraryTeam.snapshot();
-    team.name = name.trim() || team.name;
-    team.setRoster(Team.parseRoster(rosterText));
-    return team;
+  #coachForm() {
+    const rules = rulesetPicker(this.ctx.rulesets, this.role);
+    const details = new MatchDetailsFields();
+    const library = this.ctx.teams.all().sort((a, b) => a.name.localeCompare(b.name));
+    let mine = 'home';
+    const sides = {}; // per side: name input, the roster editor, what only "our" side shows, the legend, the saved team picked
+
+    const block = (side) => {
+      const sideName = side === 'home' ? 'Home' : 'Away';
+      const name = h('input', { class: 'input', value: sideName, required: true });
+      const editor = new TeamRosterEditor(null, this.ctx.players);
+      const state = { name, editor, picked: null };
+      const pick = library.length
+        ? field(
+            'My teams',
+            h(
+              'select',
+              {
+                class: 'select',
+                'aria-label': `${sideName} team from my teams`,
+                onChange: (e) => {
+                  state.picked = library.find((t) => t.id === e.target.value) ?? null;
+                  if (state.picked) name.value = state.picked.name;
+                  editor.setTeam(state.picked);
+                },
+              },
+              h('option', { value: '' }, '＋ Create a new team'),
+              library.map((t) => h('option', { value: t.id }, t.name)),
+            ),
+          )
+        : null;
+      const own = [
+        pick,
+        editor.render(),
+        h(
+          'span',
+          { class: 'text-xs text-muted' },
+          'A new team is added to your teams. A team you pick is never changed: edits here are for this match only.',
+        ),
+      ].filter(Boolean);
+      const legend = h('legend', { class: 'text-sm bold text-side px-2' }, `${sideName} team`);
+      Object.assign(state, { own, legend, sideName });
+      sides[side] = state;
+      return h('fieldset', { class: `side-${side} border rounded p-3 flex col gap-3` }, legend, field('Name', name), ...own);
+    };
+
+    /** Only our side shows a roster; the opponent is a name. */
+    const showOwn = () => {
+      for (const side of SIDES) {
+        const { own, legend, sideName } = sides[side];
+        own.forEach((node) => (node.hidden = side !== mine));
+        legend.textContent = `${sideName} team · ${side === mine ? 'your team' : 'opponent'}`;
+      }
+    };
+
+    const submit = (event) => {
+      event.preventDefault();
+      this.#start(event, () => {
+        const ours = this.#ourTeam(sides[mine]);
+        const opponentSide = SIDES.find((s) => s !== mine);
+        const opponent = Team.withDefaultRoster(sides[opponentSide].name.value.trim() || 'Opponent');
+        const created = Match.create({
+          config: rules.selected().toConfig(),
+          home: mine === 'home' ? ours : opponent,
+          away: mine === 'away' ? ours : opponent,
+          details: details.read(),
+          role: this.role.id,
+        });
+        created.setMySide(mine);
+        return created;
+      });
+    };
+
+    const view = formShell(
+      'New match',
+      h(
+        'form',
+        { class: 'flex col gap-4', onSubmit: submit },
+        field(
+          'Your team is',
+          h(
+            'select',
+            {
+              class: 'select',
+              'aria-label': 'Your team is',
+              onChange: (e) => {
+                mine = e.target.value;
+                showOwn();
+              },
+            },
+            h('option', { value: 'home' }, 'The home team'),
+            h('option', { value: 'away' }, 'The away team'),
+          ),
+        ),
+        block('home'),
+        block('away'),
+        this.#detailsAndStart(details, rules),
+      ),
+      this.role.href(),
+    );
+    showOwn();
+    return view;
+  }
+
+  /**
+   * Our team for the match, from the roster editor: every player has a position and one is captain.
+   * Picking a saved team copies it (edits stay in the match); a new team is saved to the library first.
+   */
+  #ourTeam({ name, editor, picked }) {
+    const entries = editor.entries();
+    Team.checkRoster(entries);
+    Team.checkCoachRoster(entries);
+    const label = name.value.trim();
+    if (!label) throw new DomainError('Give the team a name');
+    const roster = {
+      players: entries.map((e) => new Player({ id: e.playerId, number: e.number, name: e.name, position: e.position })),
+      captainId: entries.find((e) => e.captain).playerId,
+    };
+    let sourceId = picked?.id;
+    if (!picked) {
+      const clash = this.ctx.teams.all().find((t) => t.name.toLowerCase() === label.toLowerCase());
+      if (clash) throw new DomainError(`You already have a team called "${clash.name}". Pick it from your teams.`);
+      sourceId = this.ctx.teams.save(new Team({ name: label, ...roster })).id;
+    }
+    return new Team({ name: label, sourceId, ...roster });
+  }
+
+  #detailsAndStart(details, rules) {
+    return [
+      h(
+        'fieldset',
+        { class: 'border rounded p-3 flex col gap-3' },
+        h('legend', { class: 'text-sm bold px-2' }, 'Match details'),
+        details.render(),
+      ),
+      rules.node,
+      h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Start match'),
+    ];
+  }
+
+  #start(event, build) {
+    const match = attempt(build);
+    if (!match) return;
+    this.matches.create(match);
+    Router.go(this.role.path('match', match.id));
   }
 }

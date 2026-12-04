@@ -60,6 +60,14 @@ Listed on the role picker as "Coming soon". The live view (scoreboard, both cour
 
 Listed on the role picker as "Coming soon". The live view (scoreboard, both courts, log) is kept for it and will read the official record once live sync exists.
 
+## Players and teams (coach)
+
+The coach keeps a **player library** (`vk.players`) of people, independent of any team, and **teams** (`vk.teams`) that list players from it with a shirt number per team. A player can be in several teams. `TeamLibrary` resolves a saved team into a `Team` with the players' current names, so a rename shows everywhere; deleting a player removes them from every roster. Matches and tournaments copy a team (`Team.snapshot()`), keeping the player ids, and are never changed by later edits. Older saves with inline players are migrated on first load.
+
+There are no user profiles yet, so teams are not assigned to coaches: the library is the device's coach library. When creating a match the coach picks one of the existing teams or creates a new one (saved to the library). In a match the coach manages only their own team's roster (new-match form: "Your team is" home or away; the opponent is a name with shirts 1-12). The scorer enters both rosters.
+
+Every player on a coach roster has a position (S setter, O opposite, H outside hitter, M middle, L libero, at most two) and the team has one captain. They live with the team (a player may hold a different position in each team) and are copied into the match roster.
+
 ## Coach
 Owns the **team library** (`#/coach/teams`, key `vk.teams`): create, rename and delete teams, add, edit and remove players (shirt number 0-99 plus optional name, at least 6 players, unique numbers and team names). The library is the coach's own: the scorer never sees it (`Role.canManageTeams` decides who gets the routes and the pickers).
 
@@ -140,6 +148,8 @@ Shown to the scorer and the coach as **breadcrumbs** under the header; the trail
 - Records saved by earlier versions, which started set 1 with an explicit first server, still replay.
 
 ## Court sides
+
+On the scorer's screen the scoreboard, the +1 buttons and the two courts all follow the real sides: the team on the left court is on the left everywhere, and they all swap together.
 
 `MatchState.leftSide` / `rightSide` say which team is on which side of the court. Set 1 follows the toss; every later set starts on the opposite sides (so the screen swaps as soon as a set ends); a deciding set follows its own toss and the teams change sides when the first team reaches 8 points (`SIDE_SWITCH_POINTS`), announced by a toast and a log line. The scorer view lays out the scoreboard, the +1 buttons and the courts left to right accordingly, tags each court "Left court" / "Right court", and each team keeps its colour (home blue, away orange). The coach view keeps its own fixed order (your team first); it records the toss and sides in the coach's own record but does not swap its layout. Records from before sides existed replay with home on the left.
 

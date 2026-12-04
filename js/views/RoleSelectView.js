@@ -1,7 +1,6 @@
 import { h } from '../core/dom.js';
 import { View } from '../core/View.js';
 import { PICKER_ROLES } from '../roles/Role.js';
-import { VERSION } from '../version.js';
 
 /** First screen on every launch: who is using the app right now? */
 export class RoleSelectView extends View {
@@ -39,7 +38,6 @@ export class RoleSelectView extends View {
         ),
       ),
       h('p', { class: 'text-xs text-muted text-center' }, 'You can switch at any time from the home screen.'),
-      h('p', { class: 'text-xs text-muted text-center tabular' }, `Version ${VERSION}`),
     );
   }
 }

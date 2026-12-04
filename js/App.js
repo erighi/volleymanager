@@ -7,13 +7,16 @@ import { Updater } from './core/Updater.js';
 import { UpdateNotice } from './components/UpdateNotice.js';
 import { MatchLibrary } from './models/MatchLibrary.js';
 import { RulesetLibrary } from './models/RulesetLibrary.js';
-import { Team } from './models/Team.js';
+import { PlayerLibrary } from './models/PlayerLibrary.js';
+import { TeamLibrary } from './models/TeamLibrary.js';
 import { Tournament } from './models/Tournament.js';
+import { VERSION } from './version.js';
 import { COACH, ROLES, SCORER, SPECTATOR } from './roles/Role.js';
 import { CoachHomeView } from './views/CoachHomeView.js';
 import { CoachView } from './views/CoachView.js';
 import { MatchView } from './views/MatchView.js';
 import { NewMatchView } from './views/NewMatchView.js';
+import { PlayersView } from './views/PlayersView.js';
 import { NewTournamentView } from './views/NewTournamentView.js';
 import { RoleSelectView } from './views/RoleSelectView.js';
 import { RulesetFormView } from './views/RulesetFormView.js';
@@ -56,14 +59,17 @@ export class App {
   #wake = new WakeLockKeeper();
   #dismissed = new Set(); // notice ids hidden until the page is reloaded
 
-  constructor(root, noticeRoot = null) {
+  constructor(root, noticeRoot = null, footerRoot = null) {
     this.root = root;
     this.noticeRoot = noticeRoot;
+    this.footerRoot = footerRoot;
     const store = new JsonStore();
+    const players = new PlayerLibrary({ store });
     this.ctx = {
+      players,
       matches: new MatchLibrary({ store, roles: ROLES.map((r) => r.id) }),
       tournaments: new Repository({ store, key: 'vk.tournaments', Model: Tournament }),
-      teams: new Repository({ store, key: 'vk.teams', Model: Team }),
+      teams: new TeamLibrary({ store, players }),
       rulesets: new RulesetLibrary({ store }),
       settings: new Settings(store),
       updater: new Updater(),
@@ -101,9 +107,10 @@ export class App {
         .add(role.path('settings', 'ruleset', 'new'), RulesetFormView, { role }) // before :id
         .add(role.path('settings', 'ruleset', ':id'), RulesetFormView, { role });
 
-      // The team library belongs to the roles that manage teams.
+      // The player and team libraries belong to the roles that manage teams.
       if (role.canManageTeams) {
         this.router
+          .add(role.path('players'), PlayersView, { role })
           .add(role.path('teams'), TeamsView, { role })
           .add(role.path('teams', 'new'), TeamFormView, { role }) // before :id
           .add(role.path('teams', ':id'), TeamFormView, { role });
@@ -111,7 +118,15 @@ export class App {
     }
   }
 
+  /** The running version, at the bottom of every screen. */
+  #renderFooter() {
+    if (!this.footerRoot) return;
+    this.footerRoot.className = 'text-xs text-muted text-center tabular p-4';
+    this.footerRoot.textContent = `Volley Keeper v${VERSION}`;
+  }
+
   start() {
+    this.#renderFooter();
     this.router.start();
     this.#renderNotice();
     this.ctx.updater.start();

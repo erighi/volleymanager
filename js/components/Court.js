@@ -56,9 +56,9 @@ export class Court extends Component {
       { class: `side-${side} card flex col gap-3`, 'aria-label': `${team.name} court` },
       h(
         'h2',
-        { class: 'flex justify-between items-center text-sm upper text-side bold' },
+        { class: 'flex wrap justify-between items-center gap-1 text-sm upper text-side bold' },
         team.name,
-        this.label ? h('span', { class: 'text-xs text-muted' }, this.label) : null,
+        this.label ? h('span', { class: 'text-xs text-muted nowrap' }, this.label) : null,
       ),
       h('div', { class: 'court' }, ...slots),
       this.footer,

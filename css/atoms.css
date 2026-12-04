@@ -14,6 +14,7 @@
 .sticky-top { position: sticky; top: 0; z-index: 5; }
 .overflow-auto { overflow: auto; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
 
 /* ---- alignment ---- */
 .items-center { align-items: center; }
@@ -27,7 +28,6 @@
 .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.cols-auto { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
 
 /* ---- sizing ---- */
 .w-full { width: 100%; }

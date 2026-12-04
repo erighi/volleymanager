@@ -231,7 +231,7 @@ export class MatchView extends View {
     if (this.activeTab === 'log') return new EventLog(this.match).render();
     return h(
       'div',
-      { class: 'grid cols-auto gap-4' },
+      { class: 'grid cols-2 gap-2' }, // the two courts sit left and right, in sidesOnScreen() order
       ...this.sidesOnScreen().map((side) =>
         new Court({
           match: this.match,

@@ -58,6 +58,7 @@ export class HomeView extends View {
           { class: 'flex gap-4 text-xs bold text-side' },
           h('a', { href: '#/' }, 'Switch view'),
           role.canManageTeams && h('a', { href: role.href('teams') }, 'Teams'),
+          role.canManageTeams && h('a', { href: role.href('players') }, 'Players'),
           h('a', { href: role.href('settings') }, 'Settings'),
         ),
       ),

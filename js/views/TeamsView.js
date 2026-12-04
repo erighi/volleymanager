@@ -22,12 +22,13 @@ export class TeamsView extends View {
         { class: 'flex items-center gap-2' },
         h('a', { class: 'btn btn-ghost btn-sm', href: this.role.href(), 'aria-label': 'Back' }, '←'),
         h('h1', { class: 'bold grow' }, 'Teams'),
+        h('a', { class: 'btn btn-ghost btn-sm', href: this.role.href('players') }, 'Players'),
         h('a', { class: 'btn btn-side btn-sm', href: this.role.href('teams', 'new') }, '+ New team'),
       ),
       h(
         'p',
         { class: 'text-sm text-muted' },
-        'Your own teams and players. Pick them when you create a match or a tournament; each match gets its own roster, which can differ from the saved team (a player missing, a different shirt number). Editing a team never changes a match already created.',
+        'Your own teams. A team lists players from your players, each with a shirt number, and the same player can be in several teams. Pick a team when you create a match or a tournament; each match gets its own roster, which can differ from the saved team. Editing a team never changes a match already created.',
       ),
       teams.length
         ? h('section', { class: 'flex col gap-3' }, ...teams.map((team) => this.#card(team)))
@@ -48,7 +49,7 @@ export class TeamsView extends View {
       h(
         'span',
         { class: 'text-xs text-muted truncate' },
-        team.players.map((p) => p.label).join(' · '),
+        team.players.map((p) => `${p.label}${p.position ? ` ${p.position}` : ''}${team.captainId === p.id ? ' (C)' : ''}`).join(' · '),
       ),
     );
   }

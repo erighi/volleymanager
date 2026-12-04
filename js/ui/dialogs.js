@@ -295,7 +295,7 @@ export class PlayerSheet {
     const limit = match.config.subsPerSet;
     const mine = state.scoutOf(playerId);
 
-    return Modal.open(`${team.name} · ${player.label}`, (close) => {
+    return Modal.open(`${team.name} · ${team.describe(player)}`, (close) => {
       const scoutRow = ([skill, label]) =>
         h(
           'div',

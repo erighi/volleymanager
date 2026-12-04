@@ -1,17 +1,28 @@
 import { uid } from '../core/uid.js';
+import { MAX_LIBEROS, POSITIONS } from './constants.js';
 import { DomainError } from './errors.js';
 import { Player } from './Player.js';
 
 export class Team {
-  constructor({ id = uid(), name = 'Team', players = [], sourceId = null }) {
+  constructor({ id = uid(), name = 'Team', players = [], sourceId = null, captainId = null }) {
     this.id = id;
     this.sourceId = sourceId; // library team this match/tournament team was made from, if any
     this.name = String(name).trim() || 'Team';
     this.players = players.map((p) => (p instanceof Player ? p : new Player(p)));
+    this.captainId = this.players.some((p) => p.id === captainId) ? captainId : null; // the team captain, if appointed
+  }
+
+  get captain() {
+    return this.player(this.captainId);
   }
 
   player(id) {
     return this.players.find((p) => p.id === id) ?? null;
+  }
+
+  /** "#4 Ana · S · Captain": a player as the coach reads a roster. */
+  describe(player) {
+    return [player.label, player.position, this.captainId === player.id ? 'Captain' : null].filter(Boolean).join(' · ');
   }
 
   /** The first six players, in order, are positions 1..6 (1 = server). */
@@ -56,6 +67,24 @@ export class Team {
     }
   }
 
+  /**
+   * What a coach must set on a roster: every player has a position (S, O, H, M, L), at most
+   * two are liberos, and exactly one is appointed captain. `entries` are
+   * [{ position, captain }] (the same list that passed checkRoster).
+   */
+  static checkCoachRoster(entries) {
+    for (const e of entries) {
+      if (!(e.position in POSITIONS)) {
+        throw new DomainError(`Choose a position for ${e.name || `#${e.number}`}`);
+      }
+    }
+    if (entries.filter((e) => e.position === 'L').length > MAX_LIBEROS) {
+      throw new DomainError(`A team can have at most ${MAX_LIBEROS} liberos`);
+    }
+    const captains = entries.filter((e) => e.captain).length;
+    if (captains !== 1) throw new DomainError('Appoint one captain');
+  }
+
   /** Independent copy (same ids). */
   copy() {
     return Team.fromJSON(JSON.parse(JSON.stringify(this.toJSON())));
@@ -72,13 +101,23 @@ export class Team {
       name: this.name,
       players: this.players.map((p) => p.toJSON()),
       sourceId: this.sourceId ?? this.id,
+      captainId: this.captainId,
     });
   }
 
-  /** Replace the roster, keeping ids for shirt numbers that already existed. */
+  /**
+   * Replace the roster, keeping the id, position and captaincy of shirt numbers that already existed.
+   * An entry may carry `position` and `captain`; without them the earlier values stay.
+   */
   setRoster(entries) {
     const byNumber = new Map(this.players.map((p) => [p.number, p]));
-    this.players = entries.map((e) => new Player({ id: byNumber.get(e.number)?.id, ...e }));
+    const captainNumber = this.captain?.number;
+    this.players = entries.map((e) => {
+      const old = byNumber.get(e.number);
+      return new Player({ id: old?.id, number: e.number, name: e.name, position: e.position ?? old?.position });
+    });
+    const named = this.players.find((p, i) => entries[i].captain);
+    this.captainId = (named ?? this.players.find((p) => p.number === captainNumber))?.id ?? null;
   }
 
   static fromRoster(name, rosterText) {
@@ -95,6 +134,7 @@ export class Team {
   toJSON() {
     const json = { id: this.id, name: this.name, players: this.players.map((p) => p.toJSON()) };
     if (this.sourceId) json.sourceId = this.sourceId;
+    if (this.captainId) json.captainId = this.captainId;
     return json;
   }
 

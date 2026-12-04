@@ -1,12 +1,13 @@
 import { h } from '../core/dom.js';
 import { Router } from '../core/Router.js';
 import { View } from '../core/View.js';
-import { PlayerListEditor } from '../components/PlayerListEditor.js';
+import { TeamRosterEditor } from '../components/TeamRosterEditor.js';
+import { Player } from '../models/Player.js';
 import { Team } from '../models/Team.js';
 import { DomainError } from '../models/errors.js';
 import { attempt, field, formShell } from './formKit.js';
 
-/** Create or edit one team and its players (coach only). Route has no :id for a new team. */
+/** Create or edit one team and who plays for it (coach only). Route has no :id for a new team. */
 export class TeamFormView extends View {
   constructor(ctx, params) {
     super(ctx, params);
@@ -29,13 +30,14 @@ export class TeamFormView extends View {
     }
 
     const name = h('input', { class: 'input', value: this.team?.name ?? '', required: true, placeholder: 'Team name' });
-    const players = new PlayerListEditor((this.team ?? Team.withDefaultRoster('x')).players);
+    const players = new TeamRosterEditor(this.team, this.ctx.players);
 
     const submit = (event) => {
       event.preventDefault();
       const saved = attempt(() => {
         const entries = players.entries();
         Team.checkRoster(entries);
+        Team.checkCoachRoster(entries);
         const label = name.value.trim();
         if (!label) throw new DomainError('Give the team a name');
         const clash = this.ctx.teams
@@ -44,7 +46,8 @@ export class TeamFormView extends View {
         if (clash) throw new DomainError(`You already have a team called "${clash.name}"`);
         const team = this.team ?? new Team({ name: label });
         team.name = label;
-        team.setRoster(entries);
+        team.players = entries.map((e) => new Player({ id: e.playerId, number: e.number, name: e.name, position: e.position }));
+        team.captainId = entries.find((e) => e.captain).playerId;
         return this.ctx.teams.save(team);
       });
       if (saved) Router.go(this.role.path('teams'));
