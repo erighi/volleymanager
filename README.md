@@ -14,6 +14,8 @@ Service workers need `https://` or `localhost`. To install on a phone, host the 
 
 ## Two roles
 
+**Who keeps track of players:** only the coach. The coach manages players and teams (the team library) and scouts players. The scorer never sees the library: it works from the roster of the match it is scoring, and records only the match events (points as a side, timeouts, substitutions, sets).
+
 The app opens on a picker: **Scorer** or **Coach**. Each role has its own URL space, so links, reloads and deep links never cross over, and there is no role toggle inside a match.
 
 ```
@@ -50,7 +52,15 @@ Each role's home, standings and cards come from its own record. Deleting a match
 ### Scorer
 Records the official events: **+1 for a team** (nothing about who scored or how: that is the coach's business), timeouts, substitutions, notes, manual end set / end match for open rules. Tabs: Court (read-only lineups, server, sides) and Log.
 
-### Coach
+### Spectator (placeholder)
+
+Listed on the role picker as "Coming soon". The live view (scoreboard, both courts, log) is kept for it and will read the official record once live sync exists.
+
+## Spectator (placeholder)
+
+Listed on the role picker as "Coming soon". The live view (scoreboard, both courts, log) is kept for it and will read the official record once live sync exists.
+
+## Coach
 Owns the **team library** (`#/coach/teams`, key `vk.teams`): create, rename and delete teams, add, edit and remove players (shirt number 0-99 plus optional name, at least 6 players, unique numbers and team names). The library is the coach's own: the scorer never sees it (`Role.canManageTeams` decides who gets the routes and the pickers).
 
 **Match teams are separate from library teams.** Picking a saved team when creating a match or tournament makes a *snapshot*: a new team id, the same player ids, and `sourceId` pointing back at the library team. The match roster is then its own list, so it can differ from the saved team (a player absent, a different shirt number) and editing either never changes the other. The scorer's teams come from the match itself (typed when creating it, or, in phase 2, received from the coach).
@@ -59,6 +69,7 @@ Owns the **team library** (`#/coach/teams`, key `vk.teams`): create, rename and 
 The unit that will be shared is the match or tournament **info** (`vk.matches`, `vk.tournaments`), which already carries both teams, their match rosters and the ruleset snapshot. The library and each role's record stay private. `sourceId` and stable player ids let the coach's scouting be tied to a library player across matches without the scorer needing the library.
 
 - **Scouting**: grade serve, receive, attack and block 0-3 (Error / Poor / Good / Perfect) on any player of either team; notes can be tagged to a player; the Scouting tab summarises per player.
+- **Interactive board**: the Court tab is the coach's workspace, not a live display. Your team's court is tappable (grade, substitute, plan), the opponent is a compact rotation line, and the top of the screen is a one-line status. The full scoreboard (`MatchView.scoreboard()`) is the spectator's live view, kept for a spectator role later.
 - **Set management**: lineup and first serve chosen before each set; rotation planner (all 6 rotations, both teams, follows side-outs and substitutions); planned substitutions queue (make or cancel); between-set review with the coach's own tally and marks.
 - Not built: libero, quick +/- player marks, player positions, reordering players.
 
@@ -112,9 +123,11 @@ The app uses [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`. The
 
 Every match carries, as shared info (`details` in `vk.matches`, never in a role record): **date and time** (stored as local text, so it never shifts with time zones), **venue**, **referee** name and **referee team**. They are set on the new-match form and can be fixed from the Edit button on the match screen, by either role. A tournament has an optional venue that its matches inherit. Matches saved before this existed open with empty details.
 
-## Match phases
+## Match phases (breadcrumbs)
 
 A match moves through a fixed sequence, derived from its events (`MatchState.phase`, `phasePlan()`):
+
+Shown to the scorer and the coach as **breadcrumbs** under the header; the trail fills in as the match advances and only phases reached are listed (an unplayed deciding set never appears).
 
 `toss` → `lineup` → `whistle` → `set 1` → `lineup` → `whistle` → `set 2` → … → (`toss` → `lineup` → `whistle` → deciding set) → `end`
 

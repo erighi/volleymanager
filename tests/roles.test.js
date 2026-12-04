@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { COACH, ROLES, Role, SCORER } from '../js/roles/Role.js';
+import { COACH, PICKER_ROLES, ROLES, Role, SCORER, SPECTATOR } from '../js/roles/Role.js';
 
 test('role paths and hrefs live under the role id', () => {
   assert.equal(SCORER.path(), '/scorer');
@@ -23,4 +23,18 @@ test('the two roles are distinct and complete', () => {
 test('only the coach manages teams', () => {
   assert.equal(COACH.canManageTeams, true);
   assert.equal(SCORER.canManageTeams, false);
+});
+
+test('the spectator is a placeholder on the picker; only scorer and coach record data', () => {
+  assert.equal(SPECTATOR.placeholder, true);
+  assert.equal(SPECTATOR.path(), '/spectator');
+  assert.deepEqual(PICKER_ROLES.map((r) => r.id), ['scorer', 'coach', 'spectator']);
+  assert.ok(!ROLES.includes(SPECTATOR), 'no record of its own');
+});
+
+test('only the coach keeps track of players; the scorer works from the match roster', () => {
+  assert.equal(COACH.canManageTeams, true);
+  assert.equal(SCORER.canManageTeams, false);
+  assert.match(COACH.summary, /players and teams/);
+  assert.match(SCORER.summary, /match roster/);
 });

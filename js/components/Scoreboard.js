@@ -12,7 +12,7 @@ const pips = (max, used) =>
       );
 
 /** "First to 21 · cap 23", or "Open set" when the scorer decides. */
-const targetText = (config, setNumber) => {
+export const targetText = (config, setNumber) => {
   const target = config.targetFor(setNumber);
   if (target === null) return 'Open set';
   const cap = config.capFor(setNumber);

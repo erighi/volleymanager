@@ -9,7 +9,7 @@ import { MatchLibrary } from './models/MatchLibrary.js';
 import { RulesetLibrary } from './models/RulesetLibrary.js';
 import { Team } from './models/Team.js';
 import { Tournament } from './models/Tournament.js';
-import { COACH, ROLES, SCORER } from './roles/Role.js';
+import { COACH, ROLES, SCORER, SPECTATOR } from './roles/Role.js';
 import { CoachHomeView } from './views/CoachHomeView.js';
 import { CoachView } from './views/CoachView.js';
 import { MatchView } from './views/MatchView.js';
@@ -19,6 +19,7 @@ import { RoleSelectView } from './views/RoleSelectView.js';
 import { RulesetFormView } from './views/RulesetFormView.js';
 import { ScorerHomeView } from './views/ScorerHomeView.js';
 import { ScorerView } from './views/ScorerView.js';
+import { SpectatorView } from './views/SpectatorView.js';
 import { SettingsView } from './views/SettingsView.js';
 import { TeamFormView } from './views/TeamFormView.js';
 import { TeamsView } from './views/TeamsView.js';
@@ -87,6 +88,7 @@ export class App {
   /** '/' asks who you are; every other route lives under /<role>/. */
   #registerRoutes() {
     this.router.add('/', RoleSelectView);
+    this.router.add(SPECTATOR.path(), SpectatorView, { role: SPECTATOR });
     for (const role of ROLES) {
       const views = ROLE_VIEWS.get(role);
       this.router

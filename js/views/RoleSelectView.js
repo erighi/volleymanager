@@ -1,6 +1,6 @@
 import { h } from '../core/dom.js';
 import { View } from '../core/View.js';
-import { ROLES } from '../roles/Role.js';
+import { PICKER_ROLES } from '../roles/Role.js';
 import { VERSION } from '../version.js';
 
 /** First screen on every launch: who is using the app right now? */
@@ -23,7 +23,7 @@ export class RoleSelectView extends View {
       h(
         'nav',
         { class: 'flex col gap-3', 'aria-label': 'Choose your view' },
-        ROLES.map((role) =>
+        PICKER_ROLES.map((role) =>
           h(
             'a',
             { class: `card role-card side-${role.id} flex items-center gap-4`, href: role.href() },
@@ -31,7 +31,7 @@ export class RoleSelectView extends View {
             h(
               'span',
               { class: 'flex col gap-1 grow' },
-              h('span', { class: 'text-lg bold' }, role.label),
+              h('span', { class: 'flex items-center gap-2' }, h('span', { class: 'text-lg bold' }, role.label), role.placeholder ? h('span', { class: 'chip' }, 'Coming soon') : null),
               h('span', { class: 'text-sm text-muted' }, role.summary),
             ),
             h('span', { class: 'text-lg text-muted', 'aria-hidden': 'true' }, '›'),

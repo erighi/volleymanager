@@ -4,7 +4,7 @@ import { Selection } from '../core/Selection.js';
 import { View } from '../core/View.js';
 import { Court } from '../components/Court.js';
 import { EventLog } from '../components/EventLog.js';
-import { PhaseStrip } from '../components/PhaseStrip.js';
+import { Breadcrumbs } from '../components/Breadcrumbs.js';
 import { Scoreboard } from '../components/Scoreboard.js';
 import { Tabs } from '../components/Tabs.js';
 import { LineupDialog, MatchDetailsDialog, TossDialog } from '../ui/dialogs.js';
@@ -14,6 +14,7 @@ import { Toast } from '../ui/Toast.js';
  * Everything the scorer and coach screens have in common. Subclasses fill in
  * the role-specific parts (template-method pattern):
  *
+ *   scoreboard()           the score display at the top (default: the full live scoreboard)
  *   controls()             the panel under the scoreboard
  *   tabs()                 which tabs this role has: [{ id, label }]
  *   panel(tabId)           content of a role-specific tab (null = use the shared one)
@@ -41,6 +42,10 @@ export class MatchView extends View {
   }
 
   // ---- hooks ------------------------------------------------------------
+  /** The live scoreboard: what a spectator sees. Roles with a working screen of their own replace it. */
+  scoreboard() {
+    return new Scoreboard(this.match, this.sidesOnScreen()).render();
+  }
   controls() {
     return null;
   }
@@ -101,8 +106,7 @@ export class MatchView extends View {
     const started = Boolean(this.match.state.current);
     const main = started
       ? [
-          new Scoreboard(this.match, this.sidesOnScreen()).render(),
-          this.#phases(),
+          this.scoreboard(),
           this.#details(),
           this.#flow(),
           this.controls(),
@@ -116,7 +120,7 @@ export class MatchView extends View {
           }).render(),
           this.#panel(),
         ]
-      : [this.#phases(), this.#flow(), this.#details()];
+      : [this.#flow(), this.#details()];
     return h(
       'div',
       { class: 'flex col' },
@@ -132,20 +136,15 @@ export class MatchView extends View {
 
     return h(
       'header',
-      { class: `side-${role.id} sticky-top bg-surface border-b flex items-center gap-3 px-3 py-2` },
-      h('a', { class: 'btn btn-ghost btn-sm', href: back, 'aria-label': 'Back' }, '←'),
-      h('span', { class: 'grow truncate bold text-sm' }, this.match.title),
-      h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
-    );
-  }
-
-  /** Where the match is in toss, lineup, set 1, lineup, set 2 ... end. */
-  #phases() {
-    return h(
-      'section',
-      { class: 'card flex col gap-2' },
-      h('h2', { class: 'text-sm upper text-muted bold' }, 'Phases'),
-      new PhaseStrip(this.match).render(),
+      { class: `side-${role.id} sticky-top bg-surface border-b flex col gap-1 px-3 py-2` },
+      h(
+        'div',
+        { class: 'flex items-center gap-3' },
+        h('a', { class: 'btn btn-ghost btn-sm', href: back, 'aria-label': 'Back' }, '←'),
+        h('span', { class: 'grow truncate bold text-sm' }, this.match.title),
+        h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
+      ),
+      new Breadcrumbs(this.match).render(),
     );
   }
 

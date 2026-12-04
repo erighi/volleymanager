@@ -16,8 +16,8 @@ export class MatchController extends EventEmitter {
     return this.match.state;
   }
 
-  score(side, reason = 'other', playerId = null) {
-    return this.#commit(() => this.match.record('point', { side, reason, playerId }));
+  score(side) {
+    return this.#commit(() => this.match.record('point', { side }));
   }
 
   timeout(side) {

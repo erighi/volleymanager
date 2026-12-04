@@ -1,4 +1,4 @@
-import { h } from '../core/dom.js';
+import { cx, h } from '../core/dom.js';
 import { SIDES } from '../models/constants.js';
 import { PlannedSubs } from '../components/PlannedSubs.js';
 import { RotationPlanner } from '../components/RotationPlanner.js';
@@ -6,6 +6,9 @@ import { ScoutingTable } from '../components/ScoutingTable.js';
 import { Segmented } from '../components/Segmented.js';
 import { SetReview } from '../components/SetReview.js';
 import { NoteDialog, PlayerSheet } from '../ui/dialogs.js';
+import { Court } from '../components/Court.js';
+import { MatchClock } from '../components/MatchClock.js';
+import { targetText } from '../components/Scoreboard.js';
 import { MatchView } from './MatchView.js';
 
 /**
@@ -23,7 +26,40 @@ export class CoachView extends MatchView {
     ];
   }
 
+  /** The coach works on a board, not a watch-only display: a one-line status instead of the live scoreboard. */
+  scoreboard() {
+    const { match } = this;
+    const { state } = match;
+    const set = state.current;
+    const mine = match.mySide;
+    const theirs = SIDES.find((side) => side !== mine);
+    const status = state.status === 'finished' ? 'Final' : state.isLive ? 'Live' : 'Between sets';
+    return h(
+      'section',
+      { class: `side-${mine} card flex items-center justify-between gap-3`, 'aria-label': 'Match status' },
+      h(
+        'div',
+        { class: 'flex col' },
+        h('span', { class: 'text-xs text-muted upper bold' }, `Set ${set.number} · ${status}`),
+        h('span', { class: 'text-sm' }, `Sets ${state.setsWon[mine]}–${state.setsWon[theirs]}`),
+      ),
+      h(
+        'span',
+        { class: 'text-xl bold tabular' },
+        `${set.score[mine]}–${set.score[theirs]}`,
+      ),
+      h(
+        'div',
+        { class: 'flex col items-end gap-1 text-xs text-muted' },
+        h('span', {}, set.serving === mine ? 'We serve' : 'They serve'),
+        h('span', {}, targetText(match.config, set.number)),
+        match.config.timeLimitMin === null ? null : new MatchClock(match).render(),
+      ),
+    );
+  }
+
   panel(tab) {
+    if (tab === 'court') return this.#board();
     if (tab === 'scout') return new ScoutingTable(this.match).render();
     if (tab === 'plan') return this.#plan();
     return null;
@@ -93,6 +129,52 @@ export class CoachView extends MatchView {
         { class: 'grid cols-2 gap-3' },
         h('button', { class: 'btn', onClick: () => NoteDialog.open(controller) }, 'Add note'),
         h('button', { class: 'btn btn-danger', onClick: () => controller.undo() }, 'Undo last entry'),
+      ),
+    );
+  }
+
+  /** Your court, tappable: grade, substitute, plan. The opponent is a compact rotation line you can scout from too. */
+  #board() {
+    const { match, selection } = this;
+    const { state } = match;
+    const mine = match.mySide;
+    const theirs = SIDES.find((side) => side !== mine);
+    const set = state.current;
+    const open = (side, playerId) => PlayerSheet.open(this.controller, side, playerId);
+    const opponent = match.team(theirs);
+    return h(
+      'div',
+      { class: 'flex col gap-4' },
+      new Court({
+        match,
+        side: mine,
+        label: 'Your team',
+        selection,
+        onSelect: this.onCourtSelect(),
+        badge: this.courtBadge(),
+      }).render(),
+      h(
+        'section',
+        { class: `side-${theirs} card flex col gap-2`, 'aria-label': `${opponent.name} lineup` },
+        h('h2', { class: 'text-sm upper text-side bold' }, `${opponent.name} · rotation`),
+        h(
+          'div',
+          { class: 'flex gap-2 wrap' },
+          set.lineups[theirs].map((id, index) => {
+            const player = opponent.player(id);
+            return h(
+              'button',
+              {
+                class: cx('btn btn-sm', index === 0 && set.serving === theirs && 'btn-primary'),
+                disabled: !state.isLive,
+                'aria-label': `${player.label}, position ${index + 1}`,
+                onClick: () => open(theirs, id),
+              },
+              `${index + 1} · #${player.number}`,
+            );
+          }),
+        ),
+        h('span', { class: 'text-xs text-muted' }, 'Position 1 serves. Tap a player to scout them.'),
       ),
     );
   }

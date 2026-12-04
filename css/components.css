@@ -54,9 +54,11 @@ a.card:active { filter: brightness(1.15); }
 .chip-live { background: var(--c-danger); color: #fff; }
 .chip-done { background: var(--c-accent); color: var(--c-on-accent); }
 .chip-role { background: var(--side); color: #fff; }
-.chip-current { background: var(--side); color: #fff; outline: 2px solid var(--side); outline-offset: 2px; }
-.chip-upcoming { color: var(--c-muted); }
-.chip-skipped { opacity: 0.45; text-decoration: line-through; }
+
+/* ---- breadcrumbs (match so far) ---- */
+.crumbs { font-size: var(--t-xs); color: var(--c-muted); }
+.crumb + .crumb::before { content: '›'; margin: 0 var(--s-2); }
+.crumb-current { color: var(--side); font-weight: 700; }
 
 /* ---- pips (timeouts / subs used) ---- */
 .pip {

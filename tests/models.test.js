@@ -22,8 +22,8 @@ const newMatch = (config = new MatchConfig(), serving = 'home') =>
     serving,
   );
 
-const points = (match, side, n, reason = 'other', playerId = null) => {
-  for (let i = 0; i < n; i += 1) match.record('point', { side, reason, playerId });
+const points = (match, side, n) => {
+  for (let i = 0; i < n; i += 1) match.record('point', { side });
 };
 
 test('serving team scoring does not rotate; side-out rotates the receivers', () => {
@@ -121,15 +121,13 @@ test('rejected events leave state and event list untouched', () => {
   assert.equal(match.state.current.score.home, 2);
 });
 
-test('stats credit attack, ace and block to players only', () => {
+test('a point records only the side: the scorer keeps no player or point-type data', () => {
   const match = newMatch();
-  const [p1, p2] = match.home.players;
-  points(match, 'home', 2, 'ace', p1.id);
-  points(match, 'home', 1, 'attack', p2.id);
-  points(match, 'home', 1, 'opp_error', p2.id); // not credited
-  assert.deepEqual(match.state.statFor(p1.id), { points: 2, attack: 0, ace: 2, block: 0 });
-  assert.equal(match.state.statFor(p2.id).points, 1);
-  assert.equal(match.state.reasonTotals.home.opp_error, 1);
+  points(match, 'home', 2);
+  const [point] = match.events.filter((e) => e.type === 'point');
+  assert.deepEqual(Object.keys(point).sort(), ['id', 'side', 't', 'type'].filter((k) => k in point));
+  assert.equal(match.state.statFor, undefined);
+  assert.equal(match.state.log.at(-1).text, 'Home scores');
 });
 
 test('undo replays state, including across a set boundary', () => {
@@ -155,12 +153,11 @@ test('undo walks back through the phases, down to a match with no events', () =>
 
 test('match survives a JSON round trip with identical state', () => {
   const match = newMatch();
-  points(match, 'home', 5, 'ace', match.home.players[0].id);
+  points(match, 'home', 5);
   points(match, 'away', 3);
   const copy = Match.fromJSON(JSON.parse(JSON.stringify(match.toJSON())));
   assert.deepEqual(copy.state.current.score, match.state.current.score);
   assert.deepEqual(copy.state.current.lineups, match.state.current.lineups);
-  assert.equal(copy.state.statFor(match.home.players[0].id).ace, 5);
 });
 
 test('roster parsing accepts several formats and rejects bad input', () => {
@@ -185,7 +182,7 @@ test('controller persists, emits change and reports rule errors', () => {
   controller.on('change', () => (changes += 1));
   controller.on('error', (m) => errors.push(m));
 
-  assert.equal(controller.score('home', 'ace', match.home.players[0].id), true);
+  assert.equal(controller.score('home'), true);
   assert.equal(repo.get(match.id).state.current.score.home, 1);
   assert.equal(controller.startSet(), false);
   assert.equal(errors.length, 1);
@@ -469,6 +466,41 @@ test('a set starts at the referee\'s first whistle: the lineup alone does not st
   assert.equal(match.state.phase, 'whistle');
   match.undo();
   assert.equal(match.state.phase, 'lineup', 'undo walks back from the whistle to the lineup');
+});
+
+test('the breadcrumb trail fills in as the match advances', () => {
+  const trail = (m) => m.state.breadcrumbs().map((c) => `${c.label}${c.status === 'current' ? '*' : ''}`).join(' > ');
+  const match = create(new MatchConfig({ bestOf: 3 }));
+  assert.equal(trail(match), 'Toss*');
+  match.record('toss', { winner: 'home', serving: 'home', left: 'home' });
+  assert.equal(trail(match), 'Toss > Lineup*');
+  const lineups = { home: match.home.defaultLineup(), away: match.away.defaultLineup() };
+  match.record('lineup', { lineups });
+  assert.equal(trail(match), 'Toss > Lineup > Whistle*');
+  match.record('startSet');
+  assert.equal(trail(match), 'Toss > Lineup > Whistle > Set 1*');
+  points(match, 'home', 25);
+  assert.equal(trail(match), 'Toss > Lineup > Whistle > Set 1 > Lineup*');
+  match.record('lineup', { lineups });
+  match.record('startSet');
+  points(match, 'away', 25);
+  assert.equal(trail(match), 'Toss > Lineup > Whistle > Set 1 > Lineup > Whistle > Set 2 > Toss*', 'a new toss before the deciding set');
+  match.record('toss', { winner: 'away', serving: 'away', left: 'away' });
+  match.record('lineup', { lineups });
+  match.record('startSet');
+  points(match, 'home', 15);
+  assert.equal(
+    trail(match),
+    'Toss > Lineup > Whistle > Set 1 > Lineup > Whistle > Set 2 > Toss > Lineup > Whistle > Set 3 > End*',
+  );
+});
+
+test('a 2-0 win leaves the unplayed deciding set out of the trail', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 25);
+  advance(match);
+  points(match, 'home', 25);
+  assert.deepEqual(match.state.breadcrumbs().map((c) => c.label), ['Toss', 'Lineup', 'Whistle', 'Set 1', 'Lineup', 'Whistle', 'Set 2', 'End']);
 });
 
 // ---- court sides: set by the toss, swapped every set, and at 8 points in the deciding set -------

@@ -1,7 +1,5 @@
 import {
-  CREDITED_REASONS,
   GRADES,
-  REASONS,
   SIDES,
   SIDE_SWITCH_POINTS,
   SKILLS,
@@ -11,7 +9,6 @@ import { DomainError } from './errors.js';
 import { rotate } from './rotation.js';
 
 const zero = () => ({ home: 0, away: 0 });
-const emptyStat = () => ({ points: 0, attack: 0, ace: 0, block: 0 });
 
 /**
  * Everything derived from a match's event list: scores, rotations, timeouts,
@@ -29,8 +26,6 @@ export class MatchState {
     this.setsWon = zero();
     this.winner = null;
     this.log = [];
-    this.stats = new Map();
-    this.reasonTotals = { home: {}, away: {} };
     /** Match clock: runs from the first whistle until the match ends. */
     this.clock = { startedAt: null, endedAt: null };
     /** Coach data: scouting marks, and substitutions queued for later. */
@@ -119,6 +114,16 @@ export class MatchState {
     });
   }
 
+  /**
+   * The trail so far: the phases reached, oldest first, the last one current.
+   * Upcoming and skipped phases are left out; the trail grows as the match advances.
+   */
+  breadcrumbs() {
+    const trail = this.phasePlan().filter((item) => item.status === 'done' || item.status === 'current');
+    if (this.phase === 'finished') trail.at(-1).status = 'current';
+    return trail;
+  }
+
   get nextSetNumber() {
     return this.sets.length + 1;
   }
@@ -128,10 +133,6 @@ export class MatchState {
       (sum, set) => ({ home: sum.home + set.score.home, away: sum.away + set.score.away }),
       zero(),
     );
-  }
-
-  statFor(playerId) {
-    return this.stats.get(playerId) ?? emptyStat();
   }
 
   benchOf(side) {
@@ -324,14 +325,8 @@ export class MatchState {
 
   #point(event) {
     const set = this.#liveSet();
-    const { side, reason = 'other', playerId = null } = event;
+    const { side } = event; // a point is a point: who scored it and how is the coach's business
     this.#assertSide(side);
-    if (!(reason in REASONS)) throw new DomainError(`Unknown point type "${reason}"`);
-
-    const credited = playerId && CREDITED_REASONS.has(reason) ? playerId : null;
-    if (credited && !this.match.team(side).player(credited)) {
-      throw new DomainError('That player is not on this team');
-    }
 
     if (this.clock.startedAt == null) this.clock.startedAt = event.t ?? null;
     set.score[side] += 1;
@@ -341,22 +336,7 @@ export class MatchState {
       set.lineups[side] = rotate(set.lineups[side]);
       set.rotations[side] += 1;
     }
-    this.reasonTotals[side][reason] = (this.reasonTotals[side][reason] ?? 0) + 1;
-
-    let player = null;
-    if (credited) {
-      player = this.match.team(side).player(credited);
-      const stat = this.#stat(credited);
-      stat[reason] += 1;
-      stat.points += 1;
-    }
-
-    const who = player ? ` · ${player.label}` : '';
-    const text =
-      reason === 'other'
-        ? `${this.#name(side)} scores`
-        : `${this.#name(side)}: ${REASONS[reason]}${who}`;
-    this.#log(event, text, set);
+    this.#log(event, `${this.#name(side)} scores`, set);
     this.#checkSetEnd(set, side, event);
 
     // Deciding set: the teams change sides when the first team reaches 8 points.
@@ -530,11 +510,6 @@ export class MatchState {
       new Set(lineup).size === 6 &&
       lineup.every((id) => team.player(id));
     if (!valid) throw new DomainError(`${team.name} needs six different players on court`);
-  }
-
-  #stat(playerId) {
-    if (!this.stats.has(playerId)) this.stats.set(playerId, emptyStat());
-    return this.stats.get(playerId);
   }
 
   #name(side) {
