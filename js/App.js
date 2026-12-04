@@ -2,8 +2,12 @@ import { JsonStore } from './core/Storage.js';
 import { Settings } from './core/Settings.js';
 import { Repository } from './core/Repository.js';
 import { Router } from './core/Router.js';
-import { Match } from './models/Match.js';
+import { DataVersion } from './core/DataVersion.js';
+import { Updater } from './core/Updater.js';
+import { UpdateNotice } from './components/UpdateNotice.js';
+import { MatchLibrary } from './models/MatchLibrary.js';
 import { RulesetLibrary } from './models/RulesetLibrary.js';
+import { Team } from './models/Team.js';
 import { Tournament } from './models/Tournament.js';
 import { COACH, ROLES, SCORER } from './roles/Role.js';
 import { CoachHomeView } from './views/CoachHomeView.js';
@@ -16,6 +20,8 @@ import { RulesetFormView } from './views/RulesetFormView.js';
 import { ScorerHomeView } from './views/ScorerHomeView.js';
 import { ScorerView } from './views/ScorerView.js';
 import { SettingsView } from './views/SettingsView.js';
+import { TeamFormView } from './views/TeamFormView.js';
+import { TeamsView } from './views/TeamsView.js';
 import { TournamentView } from './views/TournamentView.js';
 
 /** The screens that differ per role. Everything else is shared. */
@@ -47,20 +53,28 @@ class WakeLockKeeper {
 export class App {
   #view = null;
   #wake = new WakeLockKeeper();
+  #dismissed = new Set(); // notice ids hidden until the page is reloaded
 
-  constructor(root) {
+  constructor(root, noticeRoot = null) {
     this.root = root;
+    this.noticeRoot = noticeRoot;
     const store = new JsonStore();
     this.ctx = {
-      matches: new Repository({ store, key: 'vk.matches', Model: Match }),
+      matches: new MatchLibrary({ store, roles: ROLES.map((r) => r.id) }),
       tournaments: new Repository({ store, key: 'vk.tournaments', Model: Tournament }),
+      teams: new Repository({ store, key: 'vk.teams', Model: Team }),
       rulesets: new RulesetLibrary({ store }),
       settings: new Settings(store),
+      updater: new Updater(),
+      dataVersion: new DataVersion(store),
     };
+    this.ctx.dataVersion.check();
+    this.ctx.updater.on('change', () => this.#renderNotice());
     this.ctx.rulesets.seedTemplates();
     this.ctx.settings.apply();
     this.ctx.matches.listenToExternalChanges();
     this.ctx.tournaments.listenToExternalChanges();
+    this.ctx.teams.listenToExternalChanges();
     this.ctx.rulesets.listenToExternalChanges();
 
     this.router = new Router({
@@ -84,12 +98,38 @@ export class App {
         .add(role.path('settings'), SettingsView, { role })
         .add(role.path('settings', 'ruleset', 'new'), RulesetFormView, { role }) // before :id
         .add(role.path('settings', 'ruleset', ':id'), RulesetFormView, { role });
+
+      // The team library belongs to the roles that manage teams.
+      if (role.canManageTeams) {
+        this.router
+          .add(role.path('teams'), TeamsView, { role })
+          .add(role.path('teams', 'new'), TeamFormView, { role }) // before :id
+          .add(role.path('teams', ':id'), TeamFormView, { role });
+      }
     }
   }
 
   start() {
     this.router.start();
-    this.#registerServiceWorker();
+    this.#renderNotice();
+    this.ctx.updater.start();
+  }
+
+  /** The bar above every screen: a newer version ready, or data from a newer version. */
+  #renderNotice() {
+    if (!this.noticeRoot) return;
+    const { updater, dataVersion } = this.ctx;
+    this.noticeRoot.replaceChildren(
+      new UpdateNotice({
+        updater,
+        dataVersion,
+        dismissed: this.#dismissed,
+        onDismiss: (id) => {
+          this.#dismissed.add(id);
+          this.#renderNotice();
+        },
+      }).render(),
+    );
   }
 
   #show(ViewClass, params) {
@@ -101,10 +141,5 @@ export class App {
     // Match screens (scorer / coach) keep the display on; everything else lets it sleep.
     if (this.#view instanceof MatchView) this.#wake.hold();
     else this.#wake.release();
-  }
-
-  #registerServiceWorker() {
-    if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 }

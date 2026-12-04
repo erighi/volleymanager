@@ -7,9 +7,9 @@ import { COURT_LAYOUT } from '../models/constants.js';
  * Pass `onSelect` to make slots tappable; the view decides what a tap means.
  */
 export class Court extends Component {
-  constructor({ match, side, selection = null, onSelect = null, showStats = false, footer = null }) {
+  constructor({ match, side, selection = null, onSelect = null, badge = null, footer = null, label = null }) {
     super();
-    Object.assign(this, { match, side, selection, onSelect, showStats, footer });
+    Object.assign(this, { match, side, selection, onSelect, badge, footer, label });
   }
 
   render() {
@@ -21,7 +21,7 @@ export class Court extends Component {
 
     const slots = COURT_LAYOUT.map((position) => {
       const player = team.player(lineup[position - 1]);
-      const stat = state.statFor(player.id);
+      const badgeText = this.badge?.(player) ?? null;
       const selected = this.selection?.is(side, player.id);
       const interactive = Boolean(this.onSelect) && state.isLive;
 
@@ -29,9 +29,7 @@ export class Court extends Component {
         h('span', { class: 'slot-pos' }, String(position)),
         h('span', { class: 'text-xl bold tabular' }, String(player.number)),
         player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null,
-        this.showStats && stat.points
-          ? h('span', { class: 'text-xs text-side bold' }, `${stat.points} pts`)
-          : null,
+        badgeText ? h('span', { class: 'text-xs text-side bold' }, badgeText) : null,
       ];
       const className = cx(
         'slot',
@@ -56,7 +54,12 @@ export class Court extends Component {
     return h(
       'section',
       { class: `side-${side} card flex col gap-3`, 'aria-label': `${team.name} court` },
-      h('h2', { class: 'text-sm upper text-side bold' }, team.name),
+      h(
+        'h2',
+        { class: 'flex justify-between items-center text-sm upper text-side bold' },
+        team.name,
+        this.label ? h('span', { class: 'text-xs text-muted' }, this.label) : null,
+      ),
       h('div', { class: 'court' }, ...slots),
       this.footer,
     );

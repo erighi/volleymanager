@@ -13,6 +13,11 @@ export class View extends Component {
     return this.params.role ?? null;
   }
 
+  /** Matches as THIS role records them (shared info + this role's own record). */
+  get matches() {
+    return this.ctx.matches.forRole(this.role);
+  }
+
   get title() {
     return 'Volley Keeper';
   }

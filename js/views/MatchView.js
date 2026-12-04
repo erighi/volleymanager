@@ -4,25 +4,24 @@ import { Selection } from '../core/Selection.js';
 import { View } from '../core/View.js';
 import { Court } from '../components/Court.js';
 import { EventLog } from '../components/EventLog.js';
+import { PhaseStrip } from '../components/PhaseStrip.js';
 import { Scoreboard } from '../components/Scoreboard.js';
-import { StatsTable } from '../components/StatsTable.js';
 import { Tabs } from '../components/Tabs.js';
+import { LineupDialog, MatchDetailsDialog, TossDialog } from '../ui/dialogs.js';
 import { Toast } from '../ui/Toast.js';
-
-const TABS = [
-  { id: 'court', label: 'Court' },
-  { id: 'stats', label: 'Stats' },
-  { id: 'log', label: 'Log' },
-];
 
 /**
  * Everything the scorer and coach screens have in common. Subclasses fill in
  * the role-specific parts (template-method pattern):
  *
  *   controls()             the panel under the scoreboard
+ *   tabs()                 which tabs this role has: [{ id, label }]
+ *   panel(tabId)           content of a role-specific tab (null = use the shared one)
  *   onCourtSelect()        what tapping an on-court player does (or null)
+ *   sidesOnScreen()        left-to-right order of the teams (default: home, away)
+ *   courtSideLabel(side)   "Left court" / "Right court" tag on a court, or null
  *   courtFooter(side)      extra content under a team's court
- *   onStartSet()           what "Start next set" does
+ *   courtBadge()           (player) => short text shown on a court slot, or null
  */
 export class MatchView extends View {
   activeTab = 'court';
@@ -30,18 +29,31 @@ export class MatchView extends View {
 
   constructor(ctx, params) {
     super(ctx, params);
-    const match = ctx.matches.get(params.id);
-    this.controller = match ? new MatchController(match, ctx.matches) : null;
+    const match = this.matches.get(params.id);
+    this.controller = match ? new MatchController(match, this.matches) : null;
     if (!this.controller) return;
 
-    this.own(this.controller.on('change', () => this.refresh()))
+    this.swapSeen = this.swapKey();
+    this.own(this.controller.on('change', () => this.#announceSwap()))
       .own(this.controller.on('error', (message) => Toast.error(message)))
       .own(this.selection.on('change', () => this.refresh()))
-      .own(ctx.matches.on('change', ({ external }) => external && this.controller.reload()));
+      .own(this.matches.on('change', ({ external }) => external && this.controller.reload()));
   }
 
   // ---- hooks ------------------------------------------------------------
   controls() {
+    return null;
+  }
+  tabs() {
+    return [
+      { id: 'court', label: 'Court' },
+      { id: 'log', label: 'Log' },
+    ];
+  }
+  panel() {
+    return null;
+  }
+  courtBadge() {
     return null;
   }
   onCourtSelect() {
@@ -50,11 +62,31 @@ export class MatchView extends View {
   courtFooter() {
     return null;
   }
-  onStartSet() {
-    this.controller.startSet();
+  sidesOnScreen() {
+    return ['home', 'away'];
+  }
+  courtSideLabel() {
+    return null;
   }
 
   // ---- shared -----------------------------------------------------------
+  /** Set number once the teams have changed sides in the live deciding set, else null. */
+  swapKey() {
+    const set = this.match.state.current;
+    return set?.swapped ? set.number : null;
+  }
+
+  /** Tell the user at the moment the teams must change sides (8 points in a deciding set), then redraw. */
+  #announceSwap() {
+    const key = this.swapKey();
+    if (key && key !== this.swapSeen) {
+      const { state } = this.match;
+      Toast.show(`Change sides: ${this.match.team(state.leftSide).name} now on the left`);
+    }
+    this.swapSeen = key;
+    this.refresh();
+  }
+
   get match() {
     return this.controller.match;
   }
@@ -65,26 +97,31 @@ export class MatchView extends View {
 
   render() {
     if (!this.controller) return this.#notFound();
+    // Before the first set there is no score or court yet: just the phases, details and what to do next.
+    const started = Boolean(this.match.state.current);
+    const main = started
+      ? [
+          new Scoreboard(this.match, this.sidesOnScreen()).render(),
+          this.#phases(),
+          this.#details(),
+          this.#flow(),
+          this.controls(),
+          new Tabs({
+            tabs: this.tabs(),
+            active: this.tabs().some((t) => t.id === this.activeTab) ? this.activeTab : 'court',
+            onChange: (id) => {
+              this.activeTab = id;
+              this.refresh();
+            },
+          }).render(),
+          this.#panel(),
+        ]
+      : [this.#phases(), this.#flow(), this.#details()];
     return h(
       'div',
       { class: 'flex col' },
       this.#header(),
-      h(
-        'main',
-        { class: 'flex col gap-4 p-4 mx-auto w-full max-w-lg' },
-        new Scoreboard(this.match).render(),
-        this.#flow(),
-        this.controls(),
-        new Tabs({
-          tabs: TABS,
-          active: this.activeTab,
-          onChange: (id) => {
-            this.activeTab = id;
-            this.refresh();
-          },
-        }).render(),
-        this.#panel(),
-      ),
+      h('main', { class: 'flex col gap-4 p-4 mx-auto w-full max-w-lg' }, ...main),
     );
   }
 
@@ -99,6 +136,39 @@ export class MatchView extends View {
       h('a', { class: 'btn btn-ghost btn-sm', href: back, 'aria-label': 'Back' }, '←'),
       h('span', { class: 'grow truncate bold text-sm' }, this.match.title),
       h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
+    );
+  }
+
+  /** Where the match is in toss, lineup, set 1, lineup, set 2 ... end. */
+  #phases() {
+    return h(
+      'section',
+      { class: 'card flex col gap-2' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'Phases'),
+      new PhaseStrip(this.match).render(),
+    );
+  }
+
+  /** Date, venue and referee, with a way to fix them. Shared info. */
+  #details() {
+    const d = this.match.details;
+    const line = (label, value) =>
+      value
+        ? h('span', { class: 'text-sm' }, h('span', { class: 'text-muted' }, `${label} `), value)
+        : null;
+    return h(
+      'section',
+      { class: 'card flex col gap-2', 'aria-label': 'Match details' },
+      h(
+        'div',
+        { class: 'flex items-center justify-between' },
+        h('h2', { class: 'text-sm upper text-muted bold' }, 'Match details'),
+        h('button', { class: 'btn btn-sm', onClick: () => MatchDetailsDialog.open(this.controller) }, 'Edit'),
+      ),
+      d.isEmpty ? h('span', { class: 'text-sm text-muted' }, 'No date, venue or referee yet.') : null,
+      line('When', d.dateLabel),
+      line('Venue', d.venue),
+      line('Referee', d.refereeLabel),
     );
   }
 
@@ -117,33 +187,61 @@ export class MatchView extends View {
         h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last action'),
       );
     }
+    // Between phases: a toss, a lineup or the first whistle is what comes next.
+    const next = state.nextSetNumber;
+    const toss = state.phase === 'toss';
+    const deciding = this.match.config.isDecidingSet(next);
+    const heading = state.current ? `Set ${state.current.number} complete` : 'Ready to start';
+    const whistle = state.phase === 'whistle';
+    const todo = whistle
+      ? `Lineups are set. Start set ${next} at the referee's first whistle.`
+      : toss
+      ? deciding
+        ? `Toss for the deciding set (set ${next})`
+        : 'Start with the toss'
+      : state.toss
+        ? `${state.tossText(state.toss)} Set the lineup for set ${next}.`
+        : `Teams change sides: ${this.match.team(state.leftSide).name} on the left. Set the lineup for set ${next}.`;
     return h(
       'section',
       { class: 'card flex col gap-3 items-center text-center' },
-      h('span', { class: 'text-sm text-muted' }, `Set ${state.current.number} complete`),
+      h('span', { class: 'text-sm text-muted' }, heading),
+      h('span', { class: 'bold' }, todo),
       h(
         'button',
-        { class: 'btn btn-primary btn-lg w-full', onClick: () => this.onStartSet() },
-        `Start set ${state.nextSetNumber}`,
+        { class: 'btn btn-primary btn-lg w-full', onClick: () => this.#openPhase() },
+        whistle ? `First whistle · set ${next}` : toss ? 'Record toss' : `Lineup · set ${next}`,
       ),
-      h('button', { class: 'btn btn-sm btn-ghost', onClick: () => this.controller.undo() }, 'Undo last action'),
+      this.match.events.length
+        ? h('button', { class: 'btn btn-sm btn-ghost', onClick: () => this.controller.undo() }, 'Undo last action')
+        : null,
     );
   }
 
+  /** The dialog for the current phase: the toss, the lineup, or the whistle that starts the set. */
+  #openPhase() {
+    const { phase } = this.match.state;
+    if (phase === 'toss') TossDialog.open(this.controller);
+    else if (phase === 'whistle') this.controller.startSet();
+    else LineupDialog.open(this.controller);
+  }
+
   #panel() {
-    if (this.activeTab === 'stats') return new StatsTable(this.match).render();
+    const custom = this.panel(this.activeTab);
+    if (custom) return custom;
     if (this.activeTab === 'log') return new EventLog(this.match).render();
     return h(
       'div',
       { class: 'grid cols-auto gap-4' },
-      ...['home', 'away'].map((side) =>
+      ...this.sidesOnScreen().map((side) =>
         new Court({
           match: this.match,
           side,
+          label: this.courtSideLabel(side),
           selection: this.selection,
           onSelect: this.onCourtSelect(),
           footer: this.courtFooter(side),
-          showStats: true,
+          badge: this.courtBadge(),
         }).render(),
       ),
     );

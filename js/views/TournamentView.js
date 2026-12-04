@@ -2,6 +2,7 @@ import { cx, h } from '../core/dom.js';
 import { Router } from '../core/Router.js';
 import { View } from '../core/View.js';
 import { Match } from '../models/Match.js';
+import { MatchDetails } from '../models/MatchDetails.js';
 import { RosterDialog } from '../ui/dialogs.js';
 import { Toast } from '../ui/Toast.js';
 
@@ -9,7 +10,7 @@ export class TournamentView extends View {
   constructor(ctx, params) {
     super(ctx, params);
     this.tournament = ctx.tournaments.get(params.id);
-    this.own(ctx.matches.on('change', () => this.refresh())).own(
+    this.own(this.matches.on('change', () => this.refresh())).own(
       ctx.tournaments.on('change', () => {
         this.tournament = ctx.tournaments.get(params.id);
         this.refresh();
@@ -23,7 +24,7 @@ export class TournamentView extends View {
 
   /** Label on a started fixture's button: scorers score, coaches follow. */
   get openLabel() {
-    return this.role.id === 'scorer' ? 'Score' : 'Follow';
+    return this.role.id === 'scorer' ? 'Score' : 'Scout';
   }
 
   render() {
@@ -36,7 +37,7 @@ export class TournamentView extends View {
         h('a', { class: 'btn btn-primary', href: this.role.href() }, 'Home'),
       );
     }
-    const matches = new Map(this.ctx.matches.all().map((m) => [m.id, m]));
+    const matches = new Map(this.matches.all().map((m) => [m.id, m]));
 
     return h(
       'main',
@@ -47,10 +48,20 @@ export class TournamentView extends View {
         h('a', { class: 'btn btn-ghost btn-sm', href: this.role.href(), 'aria-label': 'Back' }, '←'),
         h('h1', { class: 'bold truncate' }, t.name),
       ),
-      h('p', { class: 'text-xs text-muted' }, `${t.config.name}: ${t.config.summary()}`),
+      this.#ruleset(t),
+      this.#teams(t),
       this.#standings(t, matches),
       this.#fixtures(t, matches),
-      this.#teams(t),
+    );
+  }
+
+  #ruleset(t) {
+    return h(
+      'section',
+      { class: 'card flex col gap-1' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'Ruleset'),
+      h('span', { class: 'bold' }, t.config.name),
+      h('span', { class: 'text-sm text-muted' }, t.config.summary()),
     );
   }
 
@@ -101,7 +112,7 @@ export class TournamentView extends View {
         h(
           'div',
           { class: 'flex col gap-2' },
-          h('h3', { class: 'text-xs text-muted upper' }, `Round ${round}`),
+          t.format === 'custom' ? null : h('h3', { class: 'text-xs text-muted upper' }, `Round ${round}`),
           fixtures.map((fixture) => this.#fixture(t, fixture, matches.get(fixture.matchId))),
         ),
       ),
@@ -158,9 +169,11 @@ export class TournamentView extends View {
       away: t.team(fixture.awayId),
       tournamentId: t.id,
       fixtureId: fixture.id,
+      details: new MatchDetails({ date: MatchDetails.nowLocal(), venue: t.venue }),
+      role: this.role.id,
     });
     fixture.matchId = match.id;
-    this.ctx.matches.save(match);
+    this.matches.create(match);
     this.ctx.tournaments.save(t);
     Router.go(this.role.path('match', match.id));
   }
@@ -183,7 +196,7 @@ export class TournamentView extends View {
               onClick: () =>
                 RosterDialog.open(team, () => {
                   this.ctx.tournaments.save(t);
-                  Toast.show('Roster saved. Applies to matches not yet started.');
+                  Toast.show('Tournament roster saved. Applies to matches not yet started; your saved team is unchanged.');
                 }),
             },
             'Roster',

@@ -20,7 +20,7 @@ function integer(value, label, { min = 0, max = Infinity } = {}) {
  *   setCap          hard cap, e.g. 21 capped to 23: reaching 23 wins even without a 2-point lead
  *   tieBreakPoints  points to win the deciding set. null = same as setPoints
  *   tieBreakCap     cap for the deciding set
- *   timeLimitMin    match clock limit in minutes (clock starts at the first point)
+ *   timeLimitMin    match clock limit in minutes (clock starts at the first whistle)
  *   timeoutsPerSet  per team per set. null = unlimited
  *   subsPerSet      per team per set. null = unlimited
  *   fivePlayerRule, mvp   switches stored for later; they change no behaviour yet

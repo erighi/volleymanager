@@ -25,10 +25,13 @@
 /* ---- grid columns ---- */
 .cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cols-auto { grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
 
 /* ---- sizing ---- */
 .w-full { width: 100%; }
+.w-6 { width: 1.5rem; }
+.w-16 { width: 4rem; }
 .min-h-screen { min-height: 100dvh; }
 .max-w-lg { max-width: 64rem; }
 .max-w-sm { max-width: 28rem; }
@@ -44,6 +47,7 @@
 .p-4 { padding: var(--s-4); }
 .px-2 { padding-inline: var(--s-2); }
 .px-3 { padding-inline: var(--s-3); }
+.py-1 { padding-block: var(--s-1); }
 .py-2 { padding-block: var(--s-2); }
 .py-3 { padding-block: var(--s-3); }
 

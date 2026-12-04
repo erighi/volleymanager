@@ -9,11 +9,12 @@ import { RulesetLibrary } from '../js/models/RulesetLibrary.js';
 import { Team } from '../js/models/Team.js';
 import { DomainError } from '../js/models/errors.js';
 import { FIVB_OFFICIAL, OPEN_MATCH } from '../js/models/presets.js';
+import { advance, begin } from './helpers.js';
 
 const store = () => new JsonStore(new MemoryStorage());
 const library = () => new RulesetLibrary({ store: store() });
 const match = (config) =>
-  Match.create({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away') });
+  begin(Match.create({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away') }));
 const points = (m, side, n) => {
   for (let i = 0; i < n; i += 1) m.record('point', { side });
 };
@@ -119,9 +120,9 @@ test('without a cap the set keeps going past the target until the lead is 2', ()
 test('deciding set uses the tie-break points and cap', () => {
   const m = match(sadva());
   points(m, 'home', 21);
-  m.record('startSet');
+  advance(m);
   points(m, 'away', 21);
-  m.record('startSet');
+  advance(m);
   assert.equal(m.state.current.number, 3);
   level(m, 15); // 15-15 is no win
   assert.equal(m.state.current.winner, null);
@@ -158,11 +159,11 @@ test('open match: end match needs a finished set and a leader, then finishes', (
   points(m, 'home', 5);
   assert.throws(() => m.record('endMatch'), /End the current set first/);
   m.record('endSet');
-  m.record('startSet');
+  advance(m);
   points(m, 'away', 5);
   m.record('endSet');
   assert.throws(() => m.record('endMatch'), /Sets are level/);
-  m.record('startSet');
+  advance(m);
   points(m, 'home', 1);
   m.record('endSet');
   m.record('endMatch');
@@ -190,14 +191,13 @@ test('unlimited timeouts and subs never run out; limits of zero block them', () 
 
 // ---- match clock -----------------------------------------------------------------
 
-test('clock starts at the first point, counts down, and freezes when the match ends', () => {
+test('clock starts at the first whistle, counts down, and freezes when the match ends', () => {
   const now = mock.method(Date, 'now', () => 1_000_000);
   try {
     const m = match(new MatchConfig({ bestOf: 1, setPoints: 25, timeLimitMin: 50 }));
-    assert.equal(m.state.elapsedMs(1_000_000 + 5 * 60_000), 0, 'not started before the first point');
-    assert.equal(m.state.timeLeftMs(), 50 * 60_000);
+    assert.equal(m.state.elapsedMs(1_000_000 + 5 * 60_000), 5 * 60_000, 'running since the first whistle');
 
-    points(m, 'home', 1); // clock starts at t = 1_000_000
+    points(m, 'home', 1); // the clock started at the whistle, t = 1_000_000
     assert.equal(m.state.elapsedMs(1_000_000 + 10 * 60_000), 10 * 60_000);
     assert.equal(m.state.timeLeftMs(1_000_000 + 10 * 60_000), 40 * 60_000);
     assert.equal(m.state.isTimeUp(1_000_000 + 49 * 60_000), false);

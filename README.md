@@ -35,7 +35,32 @@ Shared code lives in base classes; each role overrides only what differs (templa
 
 Roles are registered in `App.js` (`ROLE_VIEWS`). To change what a role can see or do, override a hook in its subclass; to add a hook, add a default to the base class.
 
-Open the same match as scorer on one tab and coach on another (same browser) and the coach tab updates live as points are entered.
+## Data: shared setup, private records
+
+The two roles work separately and never need a connection (many venues have none).
+
+| Storage key | Holds | Who reads it |
+| --- | --- | --- |
+| `vk.matches` | match **info**: teams, rosters, ruleset snapshot, tournament link | both roles |
+| `vk.records.scorer` | official events: points, timeouts, substitutions, notes | scorer |
+| `vk.records.coach` | the coach's own tally, scouting marks, planned subs, notes, "scouting for" team | coach |
+
+Each role's home, standings and cards come from its own record. Deleting a match removes the info and both records. Data saved by older versions is migrated into the scorer record. A match's info is the natural unit to share between devices later (file export/import or live sync); neither is built yet.
+
+### Scorer
+Records the official events: **+1 for a team** (nothing about who scored or how: that is the coach's business), timeouts, substitutions, notes, manual end set / end match for open rules. Tabs: Court (read-only lineups, server, sides) and Log.
+
+### Coach
+Owns the **team library** (`#/coach/teams`, key `vk.teams`): create, rename and delete teams, add, edit and remove players (shirt number 0-99 plus optional name, at least 6 players, unique numbers and team names). The library is the coach's own: the scorer never sees it (`Role.canManageTeams` decides who gets the routes and the pickers).
+
+**Match teams are separate from library teams.** Picking a saved team when creating a match or tournament makes a *snapshot*: a new team id, the same player ids, and `sourceId` pointing back at the library team. The match roster is then its own list, so it can differ from the saved team (a player absent, a different shirt number) and editing either never changes the other. The scorer's teams come from the match itself (typed when creating it, or, in phase 2, received from the coach).
+
+### Phase 2 (planned): sharing between roles and devices
+The unit that will be shared is the match or tournament **info** (`vk.matches`, `vk.tournaments`), which already carries both teams, their match rosters and the ruleset snapshot. The library and each role's record stay private. `sourceId` and stable player ids let the coach's scouting be tied to a library player across matches without the scorer needing the library.
+
+- **Scouting**: grade serve, receive, attack and block 0-3 (Error / Poor / Good / Perfect) on any player of either team; notes can be tagged to a player; the Scouting tab summarises per player.
+- **Set management**: lineup and first serve chosen before each set; rotation planner (all 6 rotations, both teams, follows side-outs and substitutions); planned substitutions queue (make or cancel); between-set review with the coach's own tally and marks.
+- Not built: libero, quick +/- player marks, player positions, reordering players.
 
 ## Settings and rulesets
 
@@ -52,7 +77,7 @@ Settings are common to both roles (reached from each home screen).
 | Capped points to win | `setCap` | no cap (21 capped to 23: reaching 23 wins outright) |
 | Tie-break points | `tieBreakPoints` | same as points to win |
 | Tie-break cap | `tieBreakCap` | no cap |
-| Match time limit (min) | `timeLimitMin` | none (clock starts at the first point) |
+| Match time limit (min) | `timeLimitMin` | none (clock starts at the first whistle) |
 | Timeouts per team per set | `timeoutsPerSet` | unlimited |
 | Substitutions per team per set | `subsPerSet` | unlimited |
 | 5 player rule, MVP | `fivePlayerRule`, `mvp` | stored only, behaviour defined later |
@@ -64,6 +89,53 @@ Included rulesets:
 - **SADVA** and **HVA** (editable templates, seeded once, restorable from Settings). SADVA is 21 capped to 23 with a 50 minute limit as specified. Its other values (best of 3, tie-break 15 capped to 17, 2 timeouts, 6 subs) and every HVA value are placeholders: check them against the competition rules.
 
 The time limit currently shows a countdown and a "Time up" warning. It does not end anything by itself; what should happen at time up is still to be defined.
+
+## Versioning and update check
+
+The app uses [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`. The current version is `0.11.0` (0.x: the app is still taking shape).
+
+| Bump | When | Example |
+| --- | --- | --- |
+| patch | fixes, wording, styling; nothing changes for saved data | 0.11.0 → 0.11.1 |
+| minor | new features; data saved by the previous version still reads fine | 0.11.0 → 0.12.0 |
+| major | changes that can break saved data or workflows | 0.11.0 → 1.0.0 |
+
+**One number, three files.** `js/version.js` (what the page reports), `sw.js` (the service worker and its cache name `volley-keeper-<version>`) and `package.json`. `npm run bump -- patch|minor|major|x.y.z` changes all three; `npm run check:version` and `npm test` fail if they disagree. Bump the version with every change that ships: the changed `sw.js` is what makes browsers download the new app.
+
+**What the running app checks** (`js/core/Updater.js`, `DataVersion.js`, `semver.js`):
+- *Which version am I?* Role picker footer and Settings → About show it.
+- *Is there a newer one?* The service worker answers "which version are you?"; the page compares with its own. A new version downloads in the background and **waits**: a notice bar and Settings offer "Update", and updating reloads the app. It never reloads by itself, so a match in progress is safe (and matches are saved after every action anyway). "Check for updates" asks now; it also re-checks when the app comes back to the foreground after 30 minutes. Offline, it says it could not check.
+- *Is this page out of step with its cache?* If the installed shell is a different version from the page, the notice offers "Reload".
+- *Is the saved data from a newer app?* `vk.version` records the newest version that wrote this device's data. If the running app is older than that (an old cached copy, a rollback), a red notice warns before an older app misreads the data. The stored version never moves backwards.
+
+## Match details
+
+Every match carries, as shared info (`details` in `vk.matches`, never in a role record): **date and time** (stored as local text, so it never shifts with time zones), **venue**, **referee** name and **referee team**. They are set on the new-match form and can be fixed from the Edit button on the match screen, by either role. A tournament has an optional venue that its matches inherit. Matches saved before this existed open with empty details.
+
+## Match phases
+
+A match moves through a fixed sequence, derived from its events (`MatchState.phase`, `phasePlan()`):
+
+`toss` → `lineup` → `whistle` → `set 1` → `lineup` → `whistle` → `set 2` → … → (`toss` → `lineup` → `whistle` → deciding set) → `end`
+
+- **Toss** (`toss` event `{ winner, serving, left }`): the winner picks one thing (to serve, to receive, or a side of the court) and the other team picks the other. The outcome fixes who serves first and which team starts on the left. Needed before set 1 and again before the deciding set (the last set of a best-of format), so the first serve and the sides then come from the new toss, not from alternating.
+- **Lineup** (`lineup` event): the starting six per team. Confirming it does not start the set. Sets in between need only the lineup, and the first serve alternates.
+- **Whistle** (`startSet` event): the match and every set start at the referee's first whistle. The set records its start time, and the match clock starts at the first whistle.
+- **Set**: points, timeouts and substitutions, as before. **End**: the match is won (or ended by hand under open rules).
+- A new match has no events and waits at the toss; there is no scoreboard or court until set 1 starts. Each role walks through the phases in its own record. Undo steps back through them.
+- The match screen shows the sequence as steps (done, current, upcoming; steps that an early win made unnecessary are struck out). Open rules have one toss at the start and no deciding set, so the sequence only shows the sets played plus the next one.
+- Records saved by earlier versions, which started set 1 with an explicit first server, still replay.
+
+## Court sides
+
+`MatchState.leftSide` / `rightSide` say which team is on which side of the court. Set 1 follows the toss; every later set starts on the opposite sides (so the screen swaps as soon as a set ends); a deciding set follows its own toss and the teams change sides when the first team reaches 8 points (`SIDE_SWITCH_POINTS`), announced by a toast and a log line. The scorer view lays out the scoreboard, the +1 buttons and the courts left to right accordingly, tags each court "Left court" / "Right court", and each team keeps its colour (home blue, away orange). The coach view keeps its own fixed order (your team first); it records the toss and sides in the coach's own record but does not swap its layout. Records from before sides existed replay with home on the left.
+
+## Creating a tournament
+
+The form collects three things: the **teams** (a list, at least 2, unique names), the **matches** and the **ruleset**.
+- *Round robin* (default): every team plays every other once. The generated rounds are previewed live as teams change.
+- *Choose matches*: an editable list of home/away pairs, pre-filled from the round robin. Remove, add or change any pairing; rematches are allowed. Teams are tracked by a stable key, so renaming a team keeps its matches.
+Custom tournaments list their matches without round headings. Matches cannot be edited after creation yet.
 
 ## Architecture
 
@@ -113,4 +185,4 @@ Rules of thumb:
 
 ## Not included yet
 
-Playoff brackets, libero and detailed rotation-fault checks, cloud sync between devices, CSV export, behaviour for the 5 player rule and MVP, and what happens when the time limit runs out.
+Playoff brackets, libero and detailed rotation-fault checks, live sync and file sharing between devices, CSV export, behaviour for the 5 player rule and MVP, and what happens when the time limit runs out.

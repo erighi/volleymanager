@@ -1,5 +1,6 @@
 import { h } from '../core/dom.js';
-import { SIDES } from '../models/constants.js';
+import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
+import { GRADES, SIDES, SKILLS, otherSide } from '../models/constants.js';
 import { Team } from '../models/Team.js';
 import { DomainError } from '../models/errors.js';
 import { Modal } from './Modal.js';
@@ -43,22 +44,107 @@ export class SubstitutionDialog {
   }
 }
 
-/** Coach's pre-set form: who starts where, and who serves first. */
+/**
+ * The toss. The winner picks one thing (to serve, to receive, or a side of the court) and
+ * the other team picks the other: a side if the winner chose serve/receive, serve/receive
+ * if the winner chose a side. The outcome is who serves first and who starts on the left.
+ */
+export class TossDialog {
+  static open(controller) {
+    const { match, state } = controller;
+    const option = (value, label) => h('option', { value }, label);
+    const select = (label, children) => h('select', { class: 'select', 'aria-label': label }, ...children);
+
+    const winner = select('Toss winner', SIDES.map((side) => option(side, match.team(side).name)));
+    const choice = select('Toss winner chooses', [
+      option('serve', 'To serve'),
+      option('receive', 'To receive'),
+      option('left', 'The left court'),
+      option('right', 'The right court'),
+    ]);
+    const other = select('Other team chooses', []);
+    const otherLabel = h('span', { class: 'text-sm text-muted' });
+    const outcome = h('p', { class: 'text-sm bold' });
+
+    /** Turn the three controls into { serving, left }. */
+    const decide = () => {
+      const win = winner.value;
+      const lose = otherSide(win);
+      const first = choice.value;
+      const second = other.value;
+      if (first === 'serve' || first === 'receive') {
+        const serving = first === 'serve' ? win : lose;
+        return { serving, left: second === 'left' ? lose : win };
+      }
+      const left = first === 'left' ? win : lose;
+      return { serving: second === 'serve' ? lose : win, left };
+    };
+
+    const update = () => {
+      const sideChosen = choice.value === 'left' || choice.value === 'right';
+      const wanted = sideChosen
+        ? [option('serve', 'To serve'), option('receive', 'To receive')]
+        : [option('left', 'The left court'), option('right', 'The right court')];
+      const previous = other.value;
+      const sameKind = [...other.options].some((o) => o.value === previous);
+      other.replaceChildren(...wanted);
+      if (touched && sameKind) {
+        other.value = previous; // keep what the user picked
+      } else {
+        touched = false;
+        // Untouched: preselect the answer that leaves the home team on the left.
+        for (const o of other.options) {
+          other.value = o.value;
+          if (decide().left === 'home') break;
+        }
+      }
+      otherLabel.textContent = `${match.team(otherSide(winner.value)).name} choose`;
+      outcome.textContent = state.tossText(decide());
+    };
+    let touched = false;
+    other.addEventListener('change', () => {
+      touched = true;
+    });
+    [winner, choice, other].forEach((control) => control.addEventListener('change', update));
+    update();
+
+    const deciding = match.config.isDecidingSet(state.nextSetNumber);
+    return Modal.open(deciding ? `Toss for the deciding set (set ${state.nextSetNumber})` : 'Toss', (close) =>
+      h(
+        'form',
+        {
+          class: 'flex col gap-3',
+          onSubmit: (event) => {
+            event.preventDefault();
+            const { serving, left } = decide();
+            if (controller.toss(winner.value, serving, left)) close();
+          },
+        },
+        h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Who won the toss?'), winner),
+        h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'They choose'), choice),
+        h('label', { class: 'flex col gap-1' }, otherLabel, other),
+        outcome,
+        h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Record toss'),
+      ),
+    );
+  }
+}
+
+/** The lineup phase: who starts where in the coming set (the set starts at the first whistle). The first server comes from the toss or alternates. */
 export class LineupDialog {
   static open(controller) {
     const { match, state } = controller;
-    const set = state.current;
-    const defaultServer = set ? (set.firstServer === 'home' ? 'away' : 'home') : 'home';
+    const previous = state.current;
     const selects = { home: [], away: [] };
 
     const sideForm = (side) => {
       const team = match.team(side);
-      const current = set.startLineups[side];
+      const starting = previous ? previous.startLineups[side] : team.defaultLineup();
       return h(
         'fieldset',
         { class: `side-${side} border rounded p-3 flex col gap-2` },
         h('legend', { class: 'text-sm bold text-side px-2' }, team.name),
-        ...current.map((playerId, index) => {
+        ...starting.map((playerId, index) => {
           const select = h(
             'select',
             { class: 'select', 'aria-label': `${team.name} position ${index + 1}` },
@@ -70,22 +156,17 @@ export class LineupDialog {
           return h(
             'label',
             { class: 'flex items-center gap-3' },
-            h('span', { class: 'text-sm text-muted shrink-0', style: 'width:3.5rem' }, `Pos ${index + 1}`),
+            h('span', { class: 'text-sm text-muted shrink-0 w-16' }, `Pos ${index + 1}`),
             select,
           );
         }),
       );
     };
 
-    const server = h(
-      'select',
-      { class: 'select', 'aria-label': 'First server' },
-      SIDES.map((side) =>
-        h('option', { value: side, selected: side === defaultServer }, match.team(side).name),
-      ),
-    );
+    const firstServer = state.toss?.serving ?? (previous ? otherSide(previous.firstServer) : null);
+    const sidesText = state.leftSide ? `${match.team(state.leftSide).name} start on the left.` : '';
 
-    return Modal.open(`Start set ${state.nextSetNumber}`, (close) =>
+    return Modal.open(`Lineup · set ${state.nextSetNumber}`, (close) =>
       h(
         'form',
         {
@@ -95,23 +176,64 @@ export class LineupDialog {
             const lineups = Object.fromEntries(
               SIDES.map((side) => [side, selects[side].map((s) => s.value)]),
             );
-            if (controller.startSet(server.value, lineups)) close();
+            if (controller.lineup(lineups)) close();
           },
         },
-        h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'First serve'), server),
+        firstServer
+          ? h('p', { class: 'text-sm bold' }, `${match.team(firstServer).name} serve first. ${sidesText}`)
+          : null,
         h('p', { class: 'text-xs text-muted' }, 'Position 1 is the server. Order runs 1 to 6 in rotation order.'),
         sideForm('home'),
         sideForm('away'),
-        h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, `Start set ${state.nextSetNumber}`),
+        h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Confirm lineup'),
       ),
     );
   }
 }
 
-/** Free-text note into the match log. */
-export class NoteDialog {
+/** Date, venue and referee of a match. Shared info: both roles can fix it. */
+export class MatchDetailsDialog {
   static open(controller) {
-    const input = h('textarea', { class: 'textarea', placeholder: 'e.g. Their #9 hits cross-court', rows: 3 });
+    const fields = new MatchDetailsFields(controller.match.details);
+    return Modal.open('Match details', (close) =>
+      h(
+        'form',
+        {
+          class: 'flex col gap-3',
+          onSubmit: (event) => {
+            event.preventDefault();
+            try {
+              if (controller.updateDetails(fields.read())) close();
+            } catch (error) {
+              if (!(error instanceof DomainError)) throw error;
+              Toast.error(error.message);
+            }
+          },
+        },
+        fields.render(),
+        h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save details'),
+      ),
+    );
+  }
+}
+
+/** Free-text note into the match log, optionally about one player (e.g. an opposing hitter). */
+export class NoteDialog {
+  static open(controller, { placeholder = 'e.g. Their #9 hits cross-court' } = {}) {
+    const { match } = controller;
+    const input = h('textarea', { class: 'textarea', placeholder, rows: 3 });
+    const about = h(
+      'select',
+      { class: 'select', 'aria-label': 'About' },
+      h('option', { value: '' }, 'Nobody in particular'),
+      SIDES.map((side) =>
+        h(
+          'optgroup',
+          { label: match.team(side).name },
+          match.team(side).players.map((p) => h('option', { value: `${side}:${p.id}` }, p.label)),
+        ),
+      ),
+    );
     return Modal.open('Add note', (close) =>
       h(
         'form',
@@ -119,13 +241,141 @@ export class NoteDialog {
           class: 'flex col gap-3',
           onSubmit: (event) => {
             event.preventDefault();
-            if (controller.note(input.value)) close();
+            const [side, playerId] = about.value ? about.value.split(':') : [];
+            if (controller.note(input.value, side ? { side, playerId } : {})) close();
           },
         },
+        h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'About'), about),
         input,
         h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save note'),
       ),
     );
+  }
+}
+
+/** Scorer: pick who comes off, then hand over to the bench picker. */
+export class ScorerSubPicker {
+  static open(controller, side) {
+    const team = controller.match.team(side);
+    const onCourt = controller.state.current.lineups[side].map((id) => team.player(id));
+    return Modal.open(`${team.name}: who comes off?`, (close) =>
+      h(
+        'div',
+        { class: `side-${side} grid cols-3 gap-2` },
+        onCourt.map((p) =>
+          h(
+            'button',
+            {
+              class: 'btn btn-side flex col',
+              onClick: () => {
+                close();
+                SubstitutionDialog.open(controller, side, p.id);
+              },
+            },
+            h('span', { class: 'text-lg bold' }, String(p.number)),
+            p.name ? h('span', { class: 'text-xs truncate' }, p.name) : null,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/**
+ * Coach: everything about one on-court player behind a single tap. Grade a touch
+ * (0 to 3), substitute now, or queue a substitution for later.
+ */
+export class PlayerSheet {
+  static open(controller, side, playerId) {
+    const { match, state } = controller;
+    const team = match.team(side);
+    const player = team.player(playerId);
+    const bench = state.benchOf(side);
+    const used = state.current.subs[side];
+    const limit = match.config.subsPerSet;
+    const mine = state.scoutOf(playerId);
+
+    return Modal.open(`${team.name} · ${player.label}`, (close) => {
+      const scoutRow = ([skill, label]) =>
+        h(
+          'div',
+          { class: 'flex items-center gap-2' },
+          h(
+            'span',
+            { class: 'flex col shrink-0', style: 'width:5.5rem' },
+            h('span', { class: 'text-sm bold' }, label),
+            h('span', { class: 'text-xs text-muted tabular' }, mine[skill].count ? `${mine[skill].count} marks` : 'none yet'),
+          ),
+          h(
+            'div',
+            { class: 'grid cols-4 gap-2 grow' },
+            GRADES.map((grade, value) =>
+              h(
+                'button',
+                {
+                  class: 'btn btn-side',
+                  'aria-label': `${label} ${value} ${grade}`,
+                  onClick: () => {
+                    if (!controller.scout(side, playerId, skill, value)) return;
+                    Toast.show(`${label} ${value} · ${player.label}`);
+                    close();
+                  },
+                },
+                String(value),
+              ),
+            ),
+          ),
+        );
+
+      const benchGrid = (action, disabled = false) =>
+        bench.length
+          ? h(
+              'div',
+              { class: 'grid cols-3 gap-2' },
+              bench.map((p) =>
+                h(
+                  'button',
+                  { class: 'btn flex col', disabled, onClick: () => action(p) },
+                  h('span', { class: 'text-lg bold' }, String(p.number)),
+                  p.name ? h('span', { class: 'text-xs truncate' }, p.name) : null,
+                ),
+              ),
+            )
+          : h('p', { class: 'text-sm text-muted' }, 'Nobody on the bench.');
+
+      const section = (title, hint, ...children) =>
+        h(
+          'section',
+          { class: 'flex col gap-2' },
+          h('h3', { class: 'text-xs upper text-muted bold' }, title),
+          hint ? h('p', { class: 'text-xs text-muted' }, hint) : null,
+          ...children,
+        );
+
+      return h(
+        'div',
+        { class: `side-${side} flex col gap-4` },
+        section(
+          'Scout',
+          GRADES.map((g, i) => `${i} ${g}`).join(' · '),
+          ...Object.entries(SKILLS).map(scoutRow),
+        ),
+        section(
+          'Substitute now',
+          `Substitutions used: ${used} of ${limit ?? 'unlimited'}`,
+          benchGrid((p) => controller.substitute(side, playerId, p.id) && close(), limit !== null && used >= limit),
+        ),
+        section(
+          'Plan a substitution',
+          'Queue it now, make it later from the Plan tab.',
+          benchGrid((p) => {
+            if (!controller.planSub(side, playerId, p.id)) return;
+            Toast.show('Substitution planned');
+            close();
+          }),
+        ),
+      );
+    });
   }
 }
 
@@ -142,7 +392,7 @@ export class RosterDialog {
             event.preventDefault();
             try {
               const entries = Team.parseRoster(input.value);
-              if (entries.length < 6) throw new DomainError('A roster needs at least 6 players');
+              Team.checkRoster(entries);
               team.setRoster(entries);
               onSave(team);
               close();

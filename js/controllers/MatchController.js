@@ -24,8 +24,29 @@ export class MatchController extends EventEmitter {
     return this.#commit(() => this.match.record('timeout', { side }));
   }
 
-  substitute(side, outId, inId) {
-    return this.#commit(() => this.match.record('sub', { side, outId, inId }));
+  /** `planId` marks the substitution as the execution of a queued plan. */
+  substitute(side, outId, inId, planId = null) {
+    return this.#commit(() =>
+      this.match.record('sub', { side, outId, inId, ...(planId ? { planId } : {}) }),
+    );
+  }
+
+  /** Coach: graded touch, 0 to 3. */
+  scout(side, playerId, skill, grade) {
+    return this.#commit(() => this.match.record('scout', { side, playerId, skill, grade }));
+  }
+
+  planSub(side, outId, inId) {
+    return this.#commit(() => this.match.record('planSub', { side, outId, inId }));
+  }
+
+  dropPlan(side, planId) {
+    return this.#commit(() => this.match.record('dropPlan', { side, planId }));
+  }
+
+  /** Coach: which side is "us". Saved with the coach's record, not an event. */
+  setMySide(side) {
+    return this.#commit(() => this.match.setMySide(side));
   }
 
   /** Open rules only: close the current set (the leader wins it). */
@@ -38,22 +59,43 @@ export class MatchController extends EventEmitter {
     return this.#commit(() => this.match.record('endMatch'));
   }
 
-  note(text) {
+  /** `about` optionally ties the note to one player: { side, playerId }. */
+  note(text, about = {}) {
     const trimmed = String(text).trim();
     if (!trimmed) return false;
-    return this.#commit(() => this.match.record('note', { text: trimmed }));
+    return this.#commit(() => this.match.record('note', { text: trimmed, ...about }));
   }
 
-  /** Start the next set. `lineups` ({home:[ids], away:[ids]}) defaults to the previous start. */
-  startSet(serving, lineups) {
-    const payload = {};
-    if (serving) payload.serving = serving;
-    if (lineups) payload.lineups = lineups;
-    return this.#commit(() => this.match.record('startSet', payload));
+  /** The toss: who won it, who serves first and which team starts on the left. */
+  toss(winner, serving, left) {
+    return this.#commit(() => this.match.record('toss', { winner, serving, left }));
+  }
+
+  /** Confirm who starts where in the coming set. `lineups` is {home:[ids], away:[ids]}. */
+  lineup(lineups) {
+    return this.#commit(() => this.match.record('lineup', { lineups }));
+  }
+
+  /**
+   * The referee's first whistle: the match, or the next set, starts. Uses the confirmed
+   * lineups; `lineups` only overrides them. Who serves first comes from the toss, or alternates.
+   */
+  startSet(lineups) {
+    return this.#commit(() => this.match.record('startSet', lineups ? { lineups } : {}));
   }
 
   undo() {
     return this.#commit(() => this.match.undo());
+  }
+
+  /** Date, venue, referee. Shared info: saved for every role, not just this record. */
+  updateDetails(details) {
+    return this.#commit(
+      () => {
+        this.match.details = details;
+      },
+      { info: true },
+    );
   }
 
   /** Pull the latest saved copy (another tab may have changed it). */
@@ -63,9 +105,10 @@ export class MatchController extends EventEmitter {
     this.emit('change');
   }
 
-  #commit(action) {
+  #commit(action, { info = false } = {}) {
     try {
       action();
+      if (info) this.repository.saveInfo(this.match);
       this.repository.save(this.match);
       this.emit('change');
       return true;

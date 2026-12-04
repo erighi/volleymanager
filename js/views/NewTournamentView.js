@@ -1,6 +1,8 @@
 import { h } from '../core/dom.js';
 import { Router } from '../core/Router.js';
 import { View } from '../core/View.js';
+import { MatchupEditor } from '../components/MatchupEditor.js';
+import { TeamListEditor } from '../components/TeamListEditor.js';
 import { Tournament } from '../models/Tournament.js';
 import { attempt, field, formShell, rulesetPicker } from './formKit.js';
 
@@ -11,11 +13,17 @@ export class NewTournamentView extends View {
 
   render() {
     const name = h('input', { class: 'input', value: 'Club tournament', required: true });
-    const teams = h('textarea', {
-      class: 'textarea',
-      rows: 8,
-      value: 'Team A\nTeam B\nTeam C\nTeam D',
+    const venue = h('input', { class: 'input', placeholder: 'e.g. Sports Hall' });
+    const initial = ['Team A', 'Team B', 'Team C', 'Team D'];
+    const matchups = new MatchupEditor();
+    const library = this.role.canManageTeams
+      ? this.ctx.teams.all().sort((a, b) => a.name.localeCompare(b.name))
+      : [];
+    const teams = new TeamListEditor(initial, {
+      library,
+      onChange: (entries) => matchups.setTeams(entries),
     });
+    matchups.setTeams(teams.entries());
     const rules = rulesetPicker(this.ctx.rulesets, this.role);
 
     const submit = (event) => {
@@ -23,7 +31,10 @@ export class NewTournamentView extends View {
       const tournament = attempt(() =>
         Tournament.create({
           name: name.value,
-          teamNames: teams.value.split('\n'),
+          venue: venue.value,
+          teamNames: teams.names(),
+          matchups: matchups.pairs(),
+          sources: new Map(teams.entries().filter((e) => e.team).map((e) => [e.name, e.team])),
           config: rules.selected().toConfig(),
         }),
       );
@@ -38,7 +49,9 @@ export class NewTournamentView extends View {
         'form',
         { class: 'flex col gap-4', onSubmit: submit },
         field('Name', name),
-        field('Teams', teams, 'One team per line. Everyone plays everyone once (round robin).'),
+        field('Venue', venue, 'Used for every match of the tournament. You can change it per match.'),
+        teams.render(),
+        matchups.render(),
         rules.node,
         h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Create tournament'),
       ),

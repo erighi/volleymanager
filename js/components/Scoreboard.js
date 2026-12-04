@@ -19,11 +19,15 @@ const targetText = (config, setNumber) => {
   return `First to ${target}${cap ? ` · cap ${cap}` : ''}`;
 };
 
-/** Shared by both views: names, set score, sets won, server, timeout pips. */
+/**
+ * Shared by both views: names, set score, sets won, server, timeout pips.
+ * `sides` is the left-to-right order of the teams; each team keeps its own colour.
+ */
 export class Scoreboard extends Component {
-  constructor(match) {
+  constructor(match, sides = ['home', 'away']) {
     super();
     this.match = match;
+    this.sides = sides;
   }
 
   #team(side) {
@@ -49,6 +53,7 @@ export class Scoreboard extends Component {
 
   render() {
     const { state, match } = this;
+    const [left, right] = this.sides;
     const set = state.current;
     const status = state.status;
 
@@ -73,27 +78,28 @@ export class Scoreboard extends Component {
       h(
         'div',
         { class: 'flex items-center gap-2' },
-        this.#team('home'),
+        this.#team(left),
         h(
           'div',
           { class: 'flex col items-center gap-1 shrink-0' },
-          h('span', { class: 'text-xl bold tabular' }, `${state.setsWon.home}–${state.setsWon.away}`),
+          h('span', { class: 'text-xl bold tabular' }, `${state.setsWon[left]}–${state.setsWon[right]}`),
           h('span', { class: 'text-xs text-muted upper' }, 'Sets'),
         ),
-        this.#team('away'),
+        this.#team(right),
       ),
       state.sets.length > 1 ? this.#history() : null,
     );
   }
 
   #history() {
+    const [left, right] = this.sides;
     return h(
       'div',
       { class: 'flex gap-3 justify-center wrap text-sm text-muted tabular' },
       this.state.sets
         .filter((s) => s.winner)
         .map((s) =>
-          h('span', { class: `side-${s.winner} text-side` }, `${s.score.home}–${s.score.away}`),
+          h('span', { class: `side-${s.winner} text-side` }, `${s.score[left]}–${s.score[right]}`),
         ),
     );
   }

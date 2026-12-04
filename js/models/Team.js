@@ -3,8 +3,9 @@ import { DomainError } from './errors.js';
 import { Player } from './Player.js';
 
 export class Team {
-  constructor({ id = uid(), name = 'Team', players = [] }) {
+  constructor({ id = uid(), name = 'Team', players = [], sourceId = null }) {
     this.id = id;
+    this.sourceId = sourceId; // library team this match/tournament team was made from, if any
     this.name = String(name).trim() || 'Team';
     this.players = players.map((p) => (p instanceof Player ? p : new Player(p)));
   }
@@ -42,6 +43,38 @@ export class Team {
     return entries;
   }
 
+  /** Throws a DomainError unless `entries` ([{number, name}]) make a playable roster. */
+  static checkRoster(entries) {
+    if (entries.length < 6) throw new DomainError('A roster needs at least 6 players');
+    const seen = new Set();
+    for (const { number } of entries) {
+      if (!Number.isInteger(number) || number < 0 || number > 99) {
+        throw new DomainError('Shirt numbers must be whole numbers from 0 to 99');
+      }
+      if (seen.has(number)) throw new DomainError(`Shirt number ${number} is used twice`);
+      seen.add(number);
+    }
+  }
+
+  /** Independent copy (same ids). */
+  copy() {
+    return Team.fromJSON(JSON.parse(JSON.stringify(this.toJSON())));
+  }
+
+  /**
+   * The team as it enters a match or tournament: a new team id, the same player
+   * ids (so one player stays recognisable across matches) and `sourceId`
+   * pointing back at this library team. From then on the match roster is its
+   * own list: it can differ from the saved team without changing it.
+   */
+  snapshot() {
+    return new Team({
+      name: this.name,
+      players: this.players.map((p) => p.toJSON()),
+      sourceId: this.sourceId ?? this.id,
+    });
+  }
+
   /** Replace the roster, keeping ids for shirt numbers that already existed. */
   setRoster(entries) {
     const byNumber = new Map(this.players.map((p) => [p.number, p]));
@@ -60,7 +93,9 @@ export class Team {
   }
 
   toJSON() {
-    return { id: this.id, name: this.name, players: this.players.map((p) => p.toJSON()) };
+    const json = { id: this.id, name: this.name, players: this.players.map((p) => p.toJSON()) };
+    if (this.sourceId) json.sourceId = this.sourceId;
+    return json;
   }
 
   static fromJSON(json) {

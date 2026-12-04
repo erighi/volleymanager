@@ -1,17 +1,28 @@
 import { h } from '../core/dom.js';
-import { REASONS, SIDES } from '../models/constants.js';
+import { ScorerSubPicker } from '../ui/dialogs.js';
 import { MatchView } from './MatchView.js';
 
-/** Fast, thumb-friendly point entry. Optionally credits a tapped player. */
+/**
+ * Fast, thumb-friendly point entry. The scorer records that a team won the rally and
+ * nothing about how: no players to tap, no point types. (Who scored and how is the
+ * coach's business.)
+ */
 export class ScorerView extends MatchView {
-  onCourtSelect() {
-    return (side, playerId) => this.selection.toggle(side, playerId);
+  tabs() {
+    return [
+      { id: 'court', label: 'Court' },
+      { id: 'log', label: 'Log' },
+    ];
   }
 
-  #score(side, reason = 'other') {
-    const playerId = this.selection.playerIdFor(side);
-    this.selection.clear();
-    this.controller.score(side, reason, playerId);
+  /** The scorer sits courtside: teams appear left and right as they are on court, and swap when they do. */
+  sidesOnScreen() {
+    const { leftSide, rightSide } = this.match.state;
+    return [leftSide, rightSide];
+  }
+
+  courtSideLabel(side) {
+    return side === this.match.state.leftSide ? 'Left court' : 'Right court';
   }
 
   controls() {
@@ -22,7 +33,7 @@ export class ScorerView extends MatchView {
       h(
         'div',
         { class: 'grid cols-2 gap-3' },
-        SIDES.map((side) =>
+        this.sidesOnScreen().map((side) =>
           h(
             'div',
             { class: `side-${side} flex col gap-2` },
@@ -31,11 +42,24 @@ export class ScorerView extends MatchView {
               {
                 class: 'btn btn-side btn-lg',
                 disabled: !state.isLive,
-                onClick: () => this.#score(side),
+                onClick: () => this.controller.score(side),
               },
               `+1 ${this.match.team(side).name}`,
             ),
-            this.timeoutButton(side, 'btn-sm'),
+            h(
+              'div',
+              { class: 'flex gap-2' },
+              this.timeoutButton(side, 'btn-sm grow'),
+              h(
+                'button',
+                {
+                  class: 'btn btn-sm',
+                  disabled: !state.isLive,
+                  onClick: () => ScorerSubPicker.open(this.controller, side),
+                },
+                'Sub',
+              ),
+            ),
           ),
         ),
       ),
@@ -68,35 +92,6 @@ export class ScorerView extends MatchView {
           onClick: () => confirm('End the match now?') && this.controller.endMatch(),
         },
         'End match',
-      ),
-    );
-  }
-
-  /** Under each court: how the point was won, credited to the tapped player. */
-  courtFooter(side) {
-    const { state } = this.match;
-    const selectedId = this.selection.playerIdFor(side);
-    const player = selectedId ? this.match.team(side).player(selectedId) : null;
-    const reasons = Object.entries(REASONS).filter(([key]) => key !== 'other');
-
-    return h(
-      'div',
-      { class: 'flex col gap-2' },
-      h(
-        'p',
-        { class: 'text-xs text-muted text-center' },
-        player ? `Crediting ${player.label}` : 'Tap a player, then how the point was won',
-      ),
-      h(
-        'div',
-        { class: 'grid cols-2 gap-2' },
-        reasons.map(([key, label]) =>
-          h(
-            'button',
-            { class: 'btn btn-sm', disabled: !state.isLive, onClick: () => this.#score(side, key) },
-            label,
-          ),
-        ),
       ),
     );
   }

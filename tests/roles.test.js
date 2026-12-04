@@ -19,3 +19,8 @@ test('the two roles are distinct and complete', () => {
     assert.ok(role.label && role.icon && role.tagline && role.summary);
   }
 });
+
+test('only the coach manages teams', () => {
+  assert.equal(COACH.canManageTeams, true);
+  assert.equal(SCORER.canManageTeams, false);
+});

@@ -127,7 +127,7 @@ export class RulesetFormView extends View {
       ),
       group(
         'Time and limits',
-        field('Match time limit (minutes)', inputs.timeLimitMin, 'The match clock starts at the first point. Blank for none.'),
+        field('Match time limit (minutes)', inputs.timeLimitMin, 'The match clock starts at the first whistle. Blank for none.'),
         field('Timeouts per team per set', inputs.timeoutsPerSet, 'Blank for unlimited.'),
         field('Substitutions per team per set', inputs.subsPerSet, 'Blank for unlimited.'),
       ),

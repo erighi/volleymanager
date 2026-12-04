@@ -2,6 +2,7 @@ import { h } from '../core/dom.js';
 import { THEMES, VIEW_TYPES } from '../core/Settings.js';
 import { View } from '../core/View.js';
 import { Segmented } from '../components/Segmented.js';
+import { describeUpdate } from '../components/UpdateNotice.js';
 import { attempt } from './formKit.js';
 import { Toast } from '../ui/Toast.js';
 
@@ -9,9 +10,9 @@ import { Toast } from '../ui/Toast.js';
 export class SettingsView extends View {
   constructor(ctx, params) {
     super(ctx, params);
-    this.own(ctx.settings.on('change', () => this.refresh())).own(
-      ctx.rulesets.on('change', () => this.refresh()),
-    );
+    this.own(ctx.updater.on('change', () => this.refresh()))
+      .own(ctx.settings.on('change', () => this.refresh()))
+      .own(ctx.rulesets.on('change', () => this.refresh()));
   }
 
   get title() {
@@ -31,6 +32,41 @@ export class SettingsView extends View {
       ),
       this.#appearance(),
       this.#rulesets(),
+      this.#about(),
+    );
+  }
+
+  #about() {
+    const { updater, dataVersion } = this.ctx;
+    const state = updater.state;
+    const canInstall = state.status === 'available' || state.status === 'reload';
+    return h(
+      'section',
+      { class: 'card flex col gap-3', 'aria-label': 'About' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'About'),
+      h(
+        'div',
+        { class: 'flex items-center justify-between' },
+        h('span', { class: 'bold' }, 'Volley Keeper'),
+        h('span', { class: 'chip tabular', 'aria-label': 'Running version' }, `v${state.running}`),
+      ),
+      h('p', { class: 'text-sm', 'aria-live': 'polite' }, describeUpdate(state)),
+      dataVersion.isNewerThanApp
+        ? h('p', { class: 'text-sm text-danger' }, `Saved data comes from version ${dataVersion.previous}, newer than this app.`)
+        : null,
+      h(
+        'div',
+        { class: 'flex gap-2' },
+        h(
+          'button',
+          { class: 'btn btn-sm grow', disabled: state.status === 'checking' || state.status === 'unsupported', onClick: () => updater.check() },
+          'Check for updates',
+        ),
+        canInstall
+          ? h('button', { class: 'btn btn-primary btn-sm grow', onClick: () => updater.apply() }, state.status === 'reload' ? 'Reload' : 'Update now')
+          : null,
+      ),
+      h('span', { class: 'text-xs text-muted' }, 'Versions follow semantic versioning (major.minor.patch). The app works offline; updating needs a connection.'),
     );
   }
 

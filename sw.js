@@ -1,8 +1,11 @@
 /*
  * Offline-first service worker.
- * Bump VERSION when any asset changes so clients pick up the new shell.
+ * VERSION is the app's semantic version and must equal js/version.js and package.json
+ * (`npm run bump` changes all three; `npm test` checks them). Changing it changes this file,
+ * which is what makes browsers install a new shell. The new worker waits until the user
+ * chooses to update (see js/core/Updater.js), so a match in progress is never reloaded.
  */
-const VERSION = 'v3';
+const VERSION = '0.11.1';
 const CACHE = `volley-keeper-${VERSION}`;
 
 const ASSETS = [
@@ -18,20 +21,27 @@ const ASSETS = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'js/main.js',
+  'js/version.js',
   'js/App.js',
   'js/core/Component.js',
   'js/core/EventEmitter.js',
   'js/core/Repository.js',
   'js/core/Router.js',
   'js/core/Selection.js',
+  'js/core/semver.js',
   'js/core/Settings.js',
+  'js/core/DataVersion.js',
+  'js/core/Updater.js',
   'js/core/Storage.js',
   'js/core/View.js',
   'js/core/dom.js',
   'js/core/uid.js',
   'js/roles/Role.js',
   'js/models/Match.js',
+  'js/models/MatchLibrary.js',
+  'js/models/rotation.js',
   'js/models/MatchConfig.js',
+  'js/models/MatchDetails.js',
   'js/models/MatchState.js',
   'js/models/Player.js',
   'js/models/Ruleset.js',
@@ -45,10 +55,20 @@ const ASSETS = [
   'js/components/Court.js',
   'js/components/EventLog.js',
   'js/components/MatchClock.js',
+  'js/components/MatchDetailsFields.js',
+  'js/components/MatchupEditor.js',
+  'js/components/MiniCourt.js',
+  'js/components/PhaseStrip.js',
+  'js/components/PlannedSubs.js',
+  'js/components/PlayerListEditor.js',
+  'js/components/RotationPlanner.js',
+  'js/components/ScoutingTable.js',
+  'js/components/SetReview.js',
   'js/components/Scoreboard.js',
   'js/components/Segmented.js',
-  'js/components/StatsTable.js',
+  'js/components/TeamListEditor.js',
   'js/components/Tabs.js',
+  'js/components/UpdateNotice.js',
   'js/ui/Modal.js',
   'js/ui/Toast.js',
   'js/ui/dialogs.js',
@@ -63,13 +83,24 @@ const ASSETS = [
   'js/views/ScorerHomeView.js',
   'js/views/ScorerView.js',
   'js/views/SettingsView.js',
+  'js/views/TeamFormView.js',
+  'js/views/TeamsView.js',
   'js/views/TournamentView.js',
   'js/views/formKit.js',
 ];
 
+// No skipWaiting() here: an updated worker installs, then waits for the page to ask (below).
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
-  self.skipWaiting();
+  // cache: 'reload' skips the browser's HTTP cache, so a new version never precaches old files.
+  const fresh = ASSETS.map((url) => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(fresh)));
+});
+
+self.addEventListener('message', (event) => {
+  const { type } = event.data ?? {};
+  if (type === 'skipWaiting') self.skipWaiting();
+  // The page asks which version this worker is; the answer comes back on the port it sends.
+  if (type === 'version') event.ports[0]?.postMessage({ version: VERSION });
 });
 
 self.addEventListener('activate', (event) => {

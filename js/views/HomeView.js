@@ -8,7 +8,7 @@ import { View } from '../core/View.js';
 export class HomeView extends View {
   constructor(ctx, params) {
     super(ctx, params);
-    this.own(ctx.matches.on('change', () => this.refresh())).own(
+    this.own(this.matches.on('change', () => this.refresh())).own(
       ctx.tournaments.on('change', () => this.refresh()),
     );
   }
@@ -34,7 +34,7 @@ export class HomeView extends View {
 
   render() {
     const { role } = this;
-    const matches = this.ctx.matches
+    const matches = this.matches
       .all()
       .filter((m) => !m.tournamentId)
       .sort((a, b) => b.createdAt - a.createdAt);
@@ -57,6 +57,7 @@ export class HomeView extends View {
           'div',
           { class: 'flex gap-4 text-xs bold text-side' },
           h('a', { href: '#/' }, 'Switch view'),
+          role.canManageTeams && h('a', { href: role.href('teams') }, 'Teams'),
           h('a', { href: role.href('settings') }, 'Settings'),
         ),
       ),
@@ -87,10 +88,16 @@ export class HomeView extends View {
 
   #matchCard(match) {
     const { state } = match;
+    const started = Boolean(state.current);
     const status =
       state.status === 'finished'
         ? h('span', { class: 'chip chip-done' }, 'Final')
-        : h('span', { class: 'chip chip-live' }, 'In progress');
+        : started
+          ? h('span', { class: 'chip chip-live' }, 'In progress')
+          : h('span', { class: 'chip' }, 'Not started');
+    const progress = started
+      ? `${match.config.name} · Sets ${state.setsWon.home}–${state.setsWon.away} · Set ${state.current.number}: ${state.current.score.home}–${state.current.score.away}`
+      : `${match.config.name} · Waiting for the ${state.phase}`;
 
     return h(
       'article',
@@ -104,10 +111,11 @@ export class HomeView extends View {
           h('span', { class: 'bold truncate' }, match.title),
           status,
         ),
+        match.details.line ? h('span', { class: 'text-xs text-muted truncate' }, match.details.line) : null,
         h(
           'span',
           { class: 'text-sm text-muted tabular' },
-          `${match.config.name} · Sets ${state.setsWon.home}–${state.setsWon.away} · Set ${state.current.number}: ${state.current.score.home}–${state.current.score.away}`,
+          progress,
         ),
       ),
       h(
@@ -120,7 +128,9 @@ export class HomeView extends View {
             {
               class: 'btn btn-sm btn-danger',
               'aria-label': `Delete ${match.title}`,
-              onClick: () => confirm(`Delete ${match.title}?`) && this.ctx.matches.remove(match.id),
+              onClick: () =>
+                confirm(`Delete ${match.title}? This removes the scorer's and the coach's records.`) &&
+                this.matches.remove(match.id),
             },
             'Delete',
           ),
@@ -150,7 +160,7 @@ export class HomeView extends View {
               class: 'btn btn-sm btn-danger self-center',
               onClick: () => {
                 if (!confirm(`Delete ${tournament.name} and its matches?`)) return;
-                tournament.fixtures.forEach((f) => f.matchId && this.ctx.matches.remove(f.matchId));
+                tournament.fixtures.forEach((f) => f.matchId && this.matches.remove(f.matchId));
                 this.ctx.tournaments.remove(tournament.id);
               },
             },

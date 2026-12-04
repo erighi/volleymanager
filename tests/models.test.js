@@ -5,17 +5,22 @@ import { Repository } from '../js/core/Repository.js';
 import { MatchController } from '../js/controllers/MatchController.js';
 import { Match } from '../js/models/Match.js';
 import { MatchConfig } from '../js/models/MatchConfig.js';
+import { MatchDetails } from '../js/models/MatchDetails.js';
 import { Team } from '../js/models/Team.js';
 import { Tournament } from '../js/models/Tournament.js';
 import { DomainError } from '../js/models/errors.js';
+import { OPEN_MATCH } from '../js/models/presets.js';
+import { advance, begin } from './helpers.js';
 
 const newMatch = (config = new MatchConfig(), serving = 'home') =>
-  Match.create({
-    config,
-    home: Team.withDefaultRoster('Home'),
-    away: Team.withDefaultRoster('Away'),
+  begin(
+    Match.create({
+      config,
+      home: Team.withDefaultRoster('Home'),
+      away: Team.withDefaultRoster('Away'),
+    }),
     serving,
-  });
+  );
 
 const points = (match, side, n, reason = 'other', playerId = null) => {
   for (let i = 0; i < n; i += 1) match.record('point', { side, reason, playerId });
@@ -52,7 +57,7 @@ test('deciding set is played to 15 and finishes the match', () => {
   for (let set = 1; set <= 4; set += 1) {
     const side = set % 2 ? 'home' : 'away';
     points(match, side, 25);
-    match.record('startSet');
+    advance(match);
   }
   assert.equal(match.state.setsWon.home, 2);
   assert.equal(match.state.setsWon.away, 2);
@@ -72,7 +77,7 @@ test('next set alternates first server and keeps the starting lineup', () => {
   points(match, 'home', 1); // home regains serve -> rotates home
   points(match, 'away', 24);
   match.state.current.winner ?? points(match, 'away', 24);
-  match.record('startSet');
+  advance(match);
   assert.equal(match.state.current.firstServer, 'away');
   assert.deepEqual(match.state.current.lineups.home, start);
 });
@@ -138,8 +143,14 @@ test('undo replays state, including across a set boundary', () => {
   assert.equal(match.state.log.at(-1).type, 'point');
 });
 
-test('cannot undo the initial set start', () => {
-  assert.throws(() => newMatch().undo(), /Nothing to undo/);
+test('undo walks back through the phases, down to a match with no events', () => {
+  const match = newMatch();
+  assert.equal(match.state.phase, 'set');
+  match.undo(); // the lineup
+  assert.equal(match.state.phase, 'lineup');
+  match.undo(); // the toss
+  assert.equal(match.state.phase, 'toss');
+  assert.throws(() => match.undo(), /Nothing to undo/);
 });
 
 test('match survives a JSON round trip with identical state', () => {
@@ -198,6 +209,44 @@ test('round robin: everyone meets everyone once, for even and odd counts', () =>
   assert.throws(() => Tournament.create({ name: 'x', teamNames: ['solo'] }), /at least 2/);
 });
 
+test('custom matches: only the chosen pairings become fixtures', () => {
+  const t = Tournament.create({
+    name: 'Cup',
+    teamNames: ['A', 'B', 'C', 'D'],
+    matchups: [[0, 1], [2, 3], [0, 1]], // a rematch is allowed
+  });
+  assert.equal(t.format, 'custom');
+  assert.equal(t.fixtures.length, 3);
+  assert.deepEqual(
+    t.fixtures.map((f) => [t.team(f.homeId).name, t.team(f.awayId).name]),
+    [['A', 'B'], ['C', 'D'], ['A', 'B']],
+  );
+  const copy = Tournament.fromJSON(JSON.parse(JSON.stringify(t)));
+  assert.equal(copy.format, 'custom');
+  assert.equal(copy.fixtures.length, 3);
+});
+
+test('tournament creation rejects bad teams and bad matches', () => {
+  const make = (extra, names = ['A', 'B', 'C']) => () =>
+    Tournament.create({ name: 'x', teamNames: names, ...extra });
+  assert.throws(make({}, ['A', 'a', 'B']), /Two teams are called/);
+  assert.throws(make({ matchups: [] }), /at least one match/);
+  assert.throws(make({ matchups: [[1, 1]] }), /cannot play itself/);
+  assert.throws(make({ matchups: [[0, 5]] }), /pick two teams/);
+  assert.throws(make({ matchups: [[0, null]] }), /pick two teams/);
+});
+
+test('roundRobinPairs is index based and matches what a tournament generates', () => {
+  assert.equal(Tournament.roundRobinPairs(5).length, 10);
+  const t = Tournament.create({ name: 'x', teamNames: ['A', 'B', 'C', 'D'] });
+  const pairs = Tournament.roundRobinPairs(4);
+  assert.deepEqual(
+    t.fixtures.map((f) => [t.teams.findIndex((x) => x.id === f.homeId), t.teams.findIndex((x) => x.id === f.awayId), f.round]),
+    pairs.map((p) => [p.home, p.away, p.round]),
+  );
+  assert.equal(t.format, 'round-robin');
+});
+
 test('standings use FIVB points and tie-breaks', () => {
   const t = Tournament.create({
     name: 'Cup',
@@ -208,14 +257,12 @@ test('standings use FIVB points and tie-breaks', () => {
 
   /** Play a match where `setWinners` lists who wins each set, in order. */
   const play = (fixture, setWinners) => {
-    const match = Match.create({
-      config: t.config,
-      home: t.team(fixture.homeId),
-      away: t.team(fixture.awayId),
-    });
+    const match = begin(
+      Match.create({ config: t.config, home: t.team(fixture.homeId), away: t.team(fixture.awayId) }),
+    );
     setWinners.forEach((side, i) => {
       points(match, side, match.config.targetFor(i + 1));
-      if (match.state.status === 'between_sets') match.record('startSet');
+      if (match.state.status === 'between_sets') advance(match);
     });
     fixture.matchId = match.id;
     matches.set(match.id, match);
@@ -237,4 +284,250 @@ test('standings use FIVB points and tie-breaks', () => {
   for (let i = 1; i < table.length; i += 1) {
     assert.equal(table[i - 1].points >= table[i].points, true, 'sorted by points');
   }
+});
+
+test('team library: rosters are validated and copied, not shared', () => {
+  const ok = Array.from({ length: 6 }, (_, i) => ({ number: i + 1, name: `P${i}` }));
+  assert.doesNotThrow(() => Team.checkRoster(ok));
+  assert.throws(() => Team.checkRoster(ok.slice(0, 5)), /at least 6/);
+  assert.throws(() => Team.checkRoster([...ok.slice(0, 5), { number: 1, name: 'dup' }]), /used twice/);
+  assert.throws(() => Team.checkRoster([...ok.slice(0, 5), { number: 100, name: '' }]), /0 to 99/);
+  assert.throws(() => Team.checkRoster([...ok.slice(0, 5), { number: NaN, name: '' }]), /0 to 99/);
+
+  const lib = Team.fromRoster('Lions', ok.map((e) => `${e.number} ${e.name}`).join('\n'));
+  const t = Tournament.create({
+    name: 'Cup',
+    teamNames: ['Lions', 'Tigers'],
+    sources: new Map([['Lions', lib]]),
+  });
+  const lions = t.teams.find((x) => x.name === 'Lions');
+  assert.equal(lions.players.length, 6, 'uses the library roster');
+  assert.equal(lions.players[0].id, lib.players[0].id, 'players stay recognisable');
+  assert.notEqual(lions.id, lib.id, 'the match/tournament team is its own team');
+  assert.equal(lions.sourceId, lib.id, 'and remembers its library team');
+  assert.equal(t.teams.find((x) => x.name === 'Tigers').players.length, 12, 'others get a default roster');
+  lib.setRoster([{ number: 1, name: 'changed' }, ...ok.slice(1)]);
+  assert.equal(lions.players[0].name, 'P0', 'later library edits do not touch the tournament');
+});
+
+test('a match roster can differ from the saved team and the link survives storage', () => {
+  const lib = Team.fromRoster('Lions', '1 A\n2 B\n3 C\n4 D\n5 E\n6 F\n7 G');
+  const mine = lib.snapshot();
+  mine.setRoster([{ number: 1, name: 'A' }, { number: 2, name: 'B' }, { number: 3, name: 'C' },
+    { number: 4, name: 'D' }, { number: 5, name: 'E' }, { number: 17, name: 'F' }]); // G absent, F wears 17
+  assert.equal(lib.players.length, 7, 'saved team untouched');
+  assert.equal(mine.players.length, 6);
+  assert.notEqual(mine.players.at(-1).id, lib.players[5].id, 'a new shirt number is a new roster entry');
+  assert.equal(mine.players[0].id, lib.players[0].id);
+  const again = Team.fromJSON(JSON.parse(JSON.stringify(mine)));
+  assert.equal(again.sourceId, lib.id);
+  assert.equal('sourceId' in lib.toJSON(), false, 'library teams carry no link');
+  assert.equal(mine.snapshot().sourceId, lib.id, 'a snapshot of a snapshot still points at the library team');
+});
+
+test('match details: validated, shared info, survive storage and old data', () => {
+  const details = new MatchDetails({
+    date: '2026-12-05T14:30',
+    venue: ' Sports Hall ',
+    refereeName: 'J. Smith',
+    refereeTeam: 'North Officials',
+  });
+  assert.equal(details.venue, 'Sports Hall');
+  assert.equal(details.refereeLabel, 'J. Smith (North Officials)');
+  assert.match(details.line, /Sports Hall/);
+  assert.throws(() => new MatchDetails({ date: 'tomorrow' }), /valid date/);
+  assert.equal(new MatchDetails({ refereeTeam: 'Crew B' }).refereeLabel, 'Crew B');
+  assert.equal(new MatchDetails().isEmpty, true);
+  assert.match(MatchDetails.nowLocal(new Date(2026, 0, 2, 3, 4)), /^2026-01-02T03:04$/);
+
+  const match = Match.create({
+    config: new MatchConfig(),
+    home: Team.withDefaultRoster('A'),
+    away: Team.withDefaultRoster('B'),
+    details,
+  });
+  assert.deepEqual(match.infoJSON().details, details.toJSON(), 'details are part of the shared info');
+  assert.equal('details' in match.recordJSON(), false, 'and not of any role record');
+  const back = Match.fromParts(match.infoJSON(), match.recordJSON(), 'scorer');
+  assert.equal(back.details.refereeLabel, 'J. Smith (North Officials)');
+
+  const old = match.infoJSON();
+  delete old.details; // saved by an earlier version
+  assert.equal(Match.fromParts(old, null, 'coach').details.isEmpty, true);
+});
+
+test('tournament venue is saved', () => {
+  const t = Tournament.create({ name: 'Cup', teamNames: ['A', 'B'], venue: ' Hall 2 ' });
+  assert.equal(Tournament.fromJSON(JSON.parse(JSON.stringify(t))).venue, 'Hall 2');
+});
+
+// ---- phases: toss, lineup, whistle, set 1, lineup, whistle, set 2 ... (toss, lineup, whistle, deciding set) ... end ---------
+
+const kinds = (match) => match.state.phasePlan().map((p) => (p.kind === 'set' ? `set${p.set}` : p.kind)).join(' ');
+const create = (config) =>
+  Match.create({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away') });
+
+test('a new match waits at the toss; the toss decides the first serve; then the lineup starts set 1', () => {
+  const match = create(new MatchConfig({ bestOf: 3 }));
+  assert.equal(match.events.length, 0);
+  assert.equal(match.state.phase, 'toss');
+  assert.throws(() => match.record('startSet'), /Do the toss first/);
+  assert.throws(() => match.record('point', { side: 'home' }), /no set in progress/);
+  assert.throws(() => match.record('toss', { winner: 'home', serving: 'nobody', left: 'home' }), /who serves first/);
+  assert.throws(() => match.record('toss', { winner: 'both', choice: 'serve' }), /Unknown side/);
+
+  match.record('toss', { winner: 'home', serving: 'away', left: 'away' });
+  assert.equal(match.state.phase, 'lineup');
+  assert.throws(() => match.record('toss', { winner: 'away', serving: 'away', left: 'home' }), /already done/);
+  assert.match(match.state.log.at(-1).text, /Toss: Home win\. Away serve first\. Away start on the left/);
+
+  match.record('startSet');
+  assert.equal(match.state.phase, 'set');
+  assert.equal(match.state.current.serving, 'away', 'the toss winner chose to receive');
+  assert.equal(match.state.current.left, 'away');
+  assert.throws(() => match.record('toss', { winner: 'home', serving: 'home', left: 'home' }), /Finish the current set/);
+});
+
+test('the phase plan for best of 3: toss, lineup, set 1, lineup, set 2, toss, lineup, set 3, end', () => {
+  const match = create(new MatchConfig({ bestOf: 3 }));
+  assert.equal(kinds(match), 'toss lineup whistle set1 lineup whistle set2 toss lineup whistle set3 end');
+  assert.equal(match.state.phasePlan()[0].status, 'current');
+  begin(match);
+  const plan = match.state.phasePlan();
+  assert.deepEqual(plan.map((p) => p.status), ['done', 'done', 'done', 'current', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming', 'upcoming']);
+  assert.equal(new MatchConfig({ bestOf: 5 }) && kinds(create(new MatchConfig({ bestOf: 5 }))), 'toss lineup whistle set1 lineup whistle set2 lineup whistle set3 lineup whistle set4 toss lineup whistle set5 end');
+  assert.equal(kinds(create(new MatchConfig({ bestOf: 1 }))), 'toss lineup whistle set1 end');
+});
+
+test('between sets: a lineup, except before the deciding set where there is a new toss first', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 25);
+  assert.equal(match.state.phase, 'lineup', 'set 2 needs only a lineup');
+  match.record('startSet');
+  assert.equal(match.state.current.firstServer, 'away', 'alternates without a toss');
+  points(match, 'away', 25);
+  assert.equal(match.state.phase, 'toss', 'sets level: toss again for the deciding set');
+  assert.throws(() => match.record('startSet'), /Do the toss first/);
+  match.record('toss', { winner: 'away', serving: 'away', left: 'away' });
+  assert.equal(match.state.phase, 'lineup');
+  match.record('startSet');
+  assert.equal(match.state.current.number, 3);
+  assert.equal(match.state.current.firstServer, 'away', 'the new toss decides, not the alternation');
+  assert.equal(match.state.tosses.length, 2);
+  points(match, 'home', 15);
+  assert.equal(match.state.phase, 'finished');
+  const plan = match.state.phasePlan();
+  assert.equal(plan.every((p) => p.status === 'done'), true);
+});
+
+test('a match won 2-0 marks the unplayed phases as skipped', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 25);
+  advance(match);
+  points(match, 'home', 25);
+  const plan = match.state.phasePlan();
+  assert.equal(match.state.phase, 'finished');
+  assert.deepEqual(plan.filter((p) => p.status === 'skipped').map((p) => p.id), ['toss-3', 'lineup-3', 'whistle-3', 'set-3']);
+  assert.equal(plan.at(-1).status, 'done');
+});
+
+test('open rules: one toss at the start, lineups after, the plan grows with the sets played', () => {
+  const match = newMatch(OPEN_MATCH.config);
+  assert.equal(kinds(match), 'toss lineup whistle set1 end', 'only the live set so far');
+  match.record('point', { side: 'home' });
+  match.record('endSet');
+  assert.equal(match.state.phase, 'lineup', 'no toss: open rules have no deciding set');
+  assert.equal(kinds(match), 'toss lineup whistle set1 lineup whistle set2 end');
+});
+
+test('older records that started a set with an explicit server still replay', () => {
+  const match = create(new MatchConfig());
+  match.events.push({ id: 'a', t: 1, type: 'startSet', serving: 'away' });
+  assert.equal(match.state.current.serving, 'away');
+  assert.equal(match.state.phase, 'set');
+});
+
+test('a set starts at the referee\'s first whistle: the lineup alone does not start it', () => {
+  const match = create(new MatchConfig({ bestOf: 3 }));
+  match.record('toss', { winner: 'home', serving: 'home', left: 'home' });
+  assert.equal(match.state.phase, 'lineup');
+  assert.throws(() => match.record('lineup', {}), /lineup is needed/);
+  const lineups = { home: match.home.defaultLineup(), away: match.away.defaultLineup() };
+  match.record('lineup', { lineups });
+  assert.equal(match.state.phase, 'whistle');
+  assert.equal(match.state.isLive, false);
+  assert.equal(match.state.clock.startedAt, null, 'the match clock has not started');
+  assert.throws(() => match.record('point', { side: 'home' }), /no set in progress/);
+  const whistle = match.record('startSet');
+  assert.equal(match.state.phase, 'set');
+  assert.equal(match.state.current.startedAt, whistle.t, 'the set records its first whistle');
+  assert.equal(match.state.clock.startedAt, whistle.t, 'the match starts at the first whistle');
+  assert.match(match.state.log.at(-1).text, /Whistle: set 1 starts/);
+  points(match, 'home', 25);
+  assert.equal(match.state.phase, 'lineup', 'the next set needs a lineup and a whistle again');
+  match.record('lineup', { lineups });
+  assert.equal(match.state.phase, 'whistle');
+  match.undo();
+  assert.equal(match.state.phase, 'lineup', 'undo walks back from the whistle to the lineup');
+});
+
+// ---- court sides: set by the toss, swapped every set, and at 8 points in the deciding set -------
+
+test('the toss sets the left side; each set starts on the opposite side', () => {
+  const match = create(new MatchConfig({ bestOf: 3 }));
+  assert.equal(match.state.leftSide, 'home', 'default before the toss');
+  match.record('toss', { winner: 'away', serving: 'home', left: 'away' });
+  assert.equal(match.state.leftSide, 'away');
+  match.record('startSet');
+  assert.equal(match.state.current.left, 'away');
+  assert.equal(match.state.leftSide, 'away');
+  points(match, 'home', 25);
+  assert.equal(match.state.phase, 'lineup');
+  assert.equal(match.state.leftSide, 'home', 'between sets the screen already shows the swapped sides');
+  match.record('startSet');
+  assert.equal(match.state.current.left, 'home', 'set 2 starts on the other sides');
+  assert.equal(match.state.leftSide, 'home');
+  assert.equal(match.state.rightSide, 'away');
+});
+
+test('deciding set: a new toss picks the sides, and they change at 8 points', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 })); // home on the left
+  points(match, 'home', 25);
+  advance(match);
+  points(match, 'away', 25);
+  assert.equal(match.state.phase, 'toss');
+  match.record('toss', { winner: 'home', serving: 'away', left: 'home' }); // not the alternation (set 2 began with away on the left)
+  match.record('startSet');
+  const set = match.state.current;
+  assert.equal(set.number, 3);
+  assert.equal(match.state.leftSide, 'home', 'the toss decides, not the alternation');
+  for (let i = 0; i < 7; i += 1) match.record('point', { side: 'home' });
+  assert.equal(set.swapped, false, '7 points: not yet');
+  assert.equal(match.state.leftSide, 'home');
+  match.record('point', { side: 'away' });
+  match.record('point', { side: 'home' }); // home reaches 8
+  assert.equal(set.swapped, true);
+  assert.equal(match.state.leftSide, 'away', 'sides changed');
+  assert.match(match.state.log.at(-1).text, /Teams change sides\. Away now on the left/);
+  for (let i = 0; i < 5; i += 1) match.record('point', { side: 'away' });
+  assert.equal(match.state.log.filter((l) => l.type === 'swap').length, 1, 'only once');
+  match.undo(); // replay is deterministic
+  assert.equal(match.state.leftSide, 'away');
+});
+
+test('no change of sides at 8 points in an ordinary set or under open rules', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 10);
+  assert.equal(match.state.current.swapped, false);
+  const open = newMatch(OPEN_MATCH.config);
+  for (let i = 0; i < 20; i += 1) open.record('point', { side: 'home' });
+  assert.equal(open.state.current.swapped, false);
+});
+
+test('older toss and set records without sides still replay (home on the left)', () => {
+  const match = create(new MatchConfig());
+  match.events.push({ id: 'a', t: 1, type: 'toss', winner: 'away', choice: 'receive' });
+  match.events.push({ id: 'b', t: 2, type: 'startSet' });
+  assert.equal(match.state.current.serving, 'home');
+  assert.equal(match.state.leftSide, 'home');
 });

@@ -5,12 +5,13 @@
  * registered for them in App.js.
  */
 export class Role {
-  constructor({ id, label, icon, tagline, summary }) {
+  constructor({ id, label, icon, tagline, summary, canManageTeams = false }) {
     this.id = id;
     this.label = label;
     this.icon = icon;
     this.tagline = tagline; // one line under the home title
     this.summary = summary; // what the role is for, shown on the picker
+    this.canManageTeams = canManageTeams; // owns the team library (create, edit, delete)
   }
 
   /** Router path: role.path('match', id) -> '/scorer/match/<id>'. */
@@ -28,16 +29,17 @@ export const SCORER = new Role({
   id: 'scorer',
   label: 'Scorer',
   icon: '📋',
-  tagline: 'Record every point, timeout and stat as it happens.',
-  summary: 'Courtside. Enter points, credit players, keep the official record.',
+  tagline: 'Record the official match events as they happen.',
+  summary: 'Courtside. Enter points, timeouts and substitutions, keep the official record.',
 });
 
 export const COACH = new Role({
   id: 'coach',
   label: 'Coach',
   icon: '🎯',
-  tagline: 'Follow the match and manage your team from the bench.',
-  summary: 'From the bench. Follow the match, make substitutions, set lineups.',
+  tagline: 'Scout players and manage your sets from the bench.',
+  summary: 'From the bench. Scout players, plan lineups and substitutions, keep your own tally.',
+  canManageTeams: true,
 });
 
 export const ROLES = Object.freeze([SCORER, COACH]);
