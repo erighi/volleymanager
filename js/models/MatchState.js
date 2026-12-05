@@ -54,6 +54,15 @@ export class MatchState {
         state.apply(event);
       } catch (error) {
         if (!(error instanceof DomainError)) throw error;
+        if (event.type === 'point') {
+          // Keep the point on the board; only the detail that no longer passes is dropped.
+          try {
+            state.apply({ ...event, reason: 'other', playerId: null });
+            return;
+          } catch {
+            // fall through: the point itself is not valid
+          }
+        }
         state.skipped.push({ event, reason: error.message });
       }
     });
@@ -411,8 +420,12 @@ export class MatchState {
     const { side, reason = 'other', playerId = null } = event;
     this.#assertSide(side);
     if (!(reason in REASONS)) throw new DomainError(`Unknown point type "${reason}"`);
+    if (reason === 'ace' && side !== set.serving) throw new DomainError('Only the serving team can score an ace');
     let player = null;
     let credit = null; // the team the player belongs to
+    if (reason === 'ace' && playerId && playerId !== set.lineups[side][0]) {
+      throw new DomainError('Only the serving player can score an ace');
+    }
     if (playerId) {
       credit = reason === 'error' ? otherSide(side) : side;
       if (reason !== 'error' && !CREDITED_REASONS.has(reason)) throw new DomainError('That point type does not name a player');

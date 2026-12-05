@@ -54,60 +54,94 @@ export class SubstitutionDialog {
 export class TossDialog {
   static open(controller) {
     const { match, state } = controller;
-    const option = (value, label) => h('option', { value }, label);
-    const select = (label, children) => h('select', { class: 'select', 'aria-label': label }, ...children);
+    const label = (side) => match.team(side).name;
+    const CHOICES = {
+      serve: 'To serve',
+      receive: 'To receive',
+      left: 'The left court',
+      right: 'The right court',
+    };
 
-    const winner = select('Toss winner', SIDES.map((side) => option(side, match.team(side).name)));
-    const choice = select('Toss winner chooses', [
-      option('serve', 'To serve'),
-      option('receive', 'To receive'),
-      option('left', 'The left court'),
-      option('right', 'The right court'),
-    ]);
-    const other = select('Other team chooses', []);
+    // What has been picked so far; `second` is null until the user touches it.
+    const picked = { winner: 'home', first: 'serve', second: null };
+    const groups = {
+      winner: h('div'),
+      first: h('div'),
+      second: h('div'),
+    };
     const otherLabel = h('span', { class: 'text-sm text-muted' });
     const outcome = h('p', { class: 'text-sm bold' });
 
-    /** Turn the three controls into { serving, left }. */
-    const decide = () => {
-      const win = winner.value;
+    /** The options the other team can choose from, given the winner's choice. */
+    const secondOptions = () => (picked.first === 'left' || picked.first === 'right' ? ['serve', 'receive'] : ['left', 'right']);
+
+    /** Turn the picks into { serving, left }. */
+    const decide = (second) => {
+      const win = picked.winner;
       const lose = otherSide(win);
-      const first = choice.value;
-      const second = other.value;
-      if (first === 'serve' || first === 'receive') {
-        const serving = first === 'serve' ? win : lose;
+      if (picked.first === 'serve' || picked.first === 'receive') {
+        const serving = picked.first === 'serve' ? win : lose;
         return { serving, left: second === 'left' ? lose : win };
       }
-      const left = first === 'left' ? win : lose;
+      const left = picked.first === 'left' ? win : lose;
       return { serving: second === 'serve' ? lose : win, left };
     };
 
+    /** A row of buttons: one is chosen. */
+    const choices = (aria, options, value, onPick) =>
+      h(
+        'div',
+        { class: 'seg seg-wrap', role: 'radiogroup', 'aria-label': aria },
+        options.map(({ id, text }) =>
+          h(
+            'button',
+            {
+              class: 'seg-item',
+              type: 'button',
+              role: 'radio',
+              'aria-checked': id === value ? 'true' : 'false',
+              onClick: () => onPick(id),
+            },
+            text,
+          ),
+        ),
+      );
+
     const update = () => {
-      const sideChosen = choice.value === 'left' || choice.value === 'right';
-      const wanted = sideChosen
-        ? [option('serve', 'To serve'), option('receive', 'To receive')]
-        : [option('left', 'The left court'), option('right', 'The right court')];
-      const previous = other.value;
-      const sameKind = [...other.options].some((o) => o.value === previous);
-      other.replaceChildren(...wanted);
-      if (touched && sameKind) {
-        other.value = previous; // keep what the user picked
-      } else {
-        touched = false;
-        // Untouched: preselect the answer that leaves the home team on the left.
-        for (const o of other.options) {
-          other.value = o.value;
-          if (decide().left === 'home') break;
-        }
+      const options = secondOptions();
+      if (!options.includes(picked.second)) {
+        // Untouched (or no longer valid): preselect the answer that leaves the home team on the left.
+        picked.second = options.find((o) => decide(o).left === 'home') ?? options[0];
       }
-      otherLabel.textContent = `${match.team(otherSide(winner.value)).name} choose`;
-      outcome.textContent = state.tossText(decide());
+      groups.winner.replaceChildren(
+        choices('Toss winner', SIDES.map((side) => ({ id: side, text: label(side) })), picked.winner, (id) => {
+          picked.winner = id;
+          picked.second = null;
+          update();
+        }),
+      );
+      groups.first.replaceChildren(
+        choices(
+          'Toss winner chooses',
+          Object.entries(CHOICES).map(([id, text]) => ({ id, text })),
+          picked.first,
+          (id) => {
+            const kindChanged = (id === 'left' || id === 'right') !== (picked.first === 'left' || picked.first === 'right');
+            picked.first = id;
+            if (kindChanged) picked.second = null;
+            update();
+          },
+        ),
+      );
+      groups.second.replaceChildren(
+        choices('Other team chooses', options.map((id) => ({ id, text: CHOICES[id] })), picked.second, (id) => {
+          picked.second = id;
+          update();
+        }),
+      );
+      otherLabel.textContent = `${label(otherSide(picked.winner))} choose`;
+      outcome.textContent = state.tossText(decide(picked.second));
     };
-    let touched = false;
-    other.addEventListener('change', () => {
-      touched = true;
-    });
-    [winner, choice, other].forEach((control) => control.addEventListener('change', update));
     update();
 
     const deciding = match.config.isDecidingSet(state.nextSetNumber);
@@ -118,13 +152,13 @@ export class TossDialog {
           class: 'flex col gap-3',
           onSubmit: (event) => {
             event.preventDefault();
-            const { serving, left } = decide();
-            if (controller.toss(winner.value, serving, left)) close();
+            const { serving, left } = decide(picked.second);
+            if (controller.toss(picked.winner, serving, left)) close();
           },
         },
-        h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Who won the toss?'), winner),
-        h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'They choose'), choice),
-        h('label', { class: 'flex col gap-1' }, otherLabel, other),
+        h('div', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Who won the toss?'), groups.winner),
+        h('div', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'They choose'), groups.first),
+        h('div', { class: 'flex col gap-1' }, otherLabel, groups.second),
         outcome,
         h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Record toss'),
       ),

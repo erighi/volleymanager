@@ -99,7 +99,7 @@ export class CoachView extends MatchView {
     return side === mine
       ? [
           ['Attack', 'attack', true],
-          ['Ace', 'ace', true],
+          ['Ace', 'ace', 'server'],
           ['Block', 'block', true],
           ['Their error', 'error', false],
         ]
@@ -114,6 +114,8 @@ export class CoachView extends MatchView {
   /** Record a point for `side` with its way, asking which of our players when that matters. */
   #award(side, label, reason, askPlayer) {
     const { controller, match } = this;
+    // An ace can only come from the serving player, so there is nobody to ask.
+    if (askPlayer === 'server') return controller.score(side, reason, match.state.current.lineups[side][0]);
     if (!askPlayer) return controller.score(side, reason);
     return PlayerPickDialog.open(controller, match.mySide, `${label}: who?`, (playerId) =>
       controller.score(side, reason, playerId),
@@ -146,7 +148,12 @@ export class CoachView extends MatchView {
               this.#waysFor(side).map(([label, reason, ask]) =>
                 h(
                   'button',
-                  { class: 'btn btn-sm', disabled: !state.isLive, onClick: () => this.#award(side, label, reason, ask) },
+                  {
+                    class: 'btn btn-sm',
+                    // Only the serving team can ace.
+                    disabled: !state.isLive || (reason === 'ace' && state.current.serving !== side),
+                    onClick: () => this.#award(side, label, reason, ask),
+                  },
                   label,
                 ),
               ),
