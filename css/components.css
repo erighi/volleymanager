@@ -214,6 +214,8 @@ button.slot:active { transform: scale(0.96); }
   background: var(--c-raised);
   border-radius: var(--r-md);
 }
+.seg-wrap { flex-wrap: wrap; }
+.seg-wrap .seg-item { flex: 1 1 40%; }
 .seg-item {
   flex: 1;
   min-height: calc(var(--tap) - 0.5rem);

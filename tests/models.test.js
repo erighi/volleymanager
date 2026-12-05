@@ -195,6 +195,24 @@ test('a saved match that breaks a later rule still loads: stored events are repl
   assert.equal(reloaded.state.skipped.length, 1);
 });
 
+test('only the serving team, and its serving player, can score an ace', () => {
+  const match = newMatch();
+  const serving = match.state.current.serving;
+  const receiver = serving === 'home' ? 'away' : 'home';
+  const [server, other] = match.state.current.lineups[serving];
+  assert.throws(() => match.record('point', { side: receiver, reason: 'ace' }), /serving team/);
+  assert.throws(() => match.record('point', { side: serving, reason: 'ace', playerId: other }), /serving player/);
+  match.record('point', { side: serving, reason: 'ace', playerId: server });
+  assert.equal(match.state.statFor(server).ace, 1);
+
+  // an ace stored by an older version for the wrong team keeps its point, minus the detail
+  const saved = match.toJSON();
+  saved.events.push({ id: 'old-ace', t: Date.now(), type: 'point', side: receiver, reason: 'ace' });
+  const reloaded = Match.fromJSON(saved);
+  assert.equal(reloaded.state.current.score[receiver], 1);
+  assert.equal(reloaded.state.skipped.length, 0);
+});
+
 test('rejected events leave state and event list untouched', () => {
   const match = newMatch();
   points(match, 'home', 2);

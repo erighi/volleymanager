@@ -2,6 +2,14 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.27.0
+
+- Aces: only the serving team can score one. In the coach view the Ace button (ours) and "Their ace" are enabled only for whichever team is serving, and our Ace no longer asks who did it: it is credited to the serving player. The match rules enforce this too (only the serving team, only the serving player). A stored point with an ace that breaks this keeps its point and loses only the ace detail.
+
+## 0.26.1
+
+- Toss: the dropdown menus are now button groups (who won, what they choose, what the other team chooses). The other team's choice is still preselected so the home team starts on the left, and the outcome line updates as you tap.
+
 ## 0.26.0
 
 - Coach home: a "Manage" menu with four tiles, Players, Teams, Matches and Tournaments, each showing how many there are. Players and Teams open their managers (replacing the small text links); Matches and Tournaments jump to their lists, where you can open, scout or delete them.
