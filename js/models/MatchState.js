@@ -41,11 +41,22 @@ export class MatchState {
     this.tosses = [];
     /** Lineups confirmed for the coming set, waiting for the referee's first whistle (null once used). */
     this.pendingLineups = null;
+    this.skipped = []; // stored events that no longer pass the rules (see replay)
   }
 
   static replay(match) {
     const state = new MatchState(match);
-    match.events.forEach((event) => state.apply(event));
+    // Stored events were legal when recorded. Rules can tighten between versions, so
+    // an event that no longer passes is skipped (and kept in `skipped`) rather than
+    // making the whole match unreadable. New events are still judged strictly by `record`.
+    match.events.forEach((event) => {
+      try {
+        state.apply(event);
+      } catch (error) {
+        if (!(error instanceof DomainError)) throw error;
+        state.skipped.push({ event, reason: error.message });
+      }
+    });
     return state;
   }
 
@@ -184,6 +195,8 @@ export class MatchState {
     }
     return {
       number,
+      startedAt: set.startedAt ?? null,
+      endedAt: set.endedAt ?? null,
       score: { ...set.score },
       winner: set.winner,
       durationMs: set.startedAt != null && set.endedAt != null ? Math.max(0, set.endedAt - set.startedAt) : null,
@@ -575,6 +588,7 @@ export class MatchState {
     this.log.push({
       id: event.id,
       type: 'setEnd',
+      t: event.t ?? null,
       set: set.number,
       side,
       text: `Set ${set.number} to ${this.#name(side)} (${result})`,
@@ -602,6 +616,7 @@ export class MatchState {
     this.log.push({
       id: event.id,
       type: 'matchEnd',
+      t: event.t ?? null,
       set: this.current?.number ?? 0,
       side: this.winner,
       text: `Match to ${this.#name(this.winner)} (${home}–${away} in sets)`,
@@ -635,6 +650,7 @@ export class MatchState {
   #log(event, text, set) {
     this.log.push({
       id: event.id,
+      t: event.t ?? null,
       type: event.type,
       set: set?.number ?? 0,
       side: event.side ?? null,

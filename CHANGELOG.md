@@ -2,6 +2,23 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.26.0
+
+- Coach home: a "Manage" menu with four tiles, Players, Teams, Matches and Tournaments, each showing how many there are. Players and Teams open their managers (replacing the small text links); Matches and Tournaments jump to their lists, where you can open, scout or delete them.
+
+## 0.25.3
+
+- Court: the captain's number is circled (this replaces the "C" mark; the libero keeps "L"), and the serving player's slot is filled and outlined in the amber of the "S" badge.
+
+## 0.25.2
+
+- Fix: a match saved by an earlier version could stop the home screens (and the match itself) from opening when it broke a rule added later, such as the substitution pairing rules. Stored events are now replayed leniently: one that no longer passes is skipped (and kept in `state.skipped`) instead of breaking the match. New events are still checked strictly.
+- If a screen ever fails to open, the app now shows what went wrong with a "Back to the start" button, instead of silently staying on the previous screen.
+
+## 0.25.1
+
+- A set now records the moment of its last point as its end time (the match already recorded the first whistle as the start). The set recap shows "start – end · minutes", and every log row shows its clock time next to the set number.
+
 ## 0.25.0
 
 - Set recap: when a set finishes, a popup shows who won it, the score, how long it took, each team's longest run, biggest lead, timeouts used and substitutions, and how many times the lead changed. Scorer and coach both get it. A "Set n recap" button between sets and after the match reopens the latest one.

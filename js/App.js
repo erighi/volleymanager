@@ -1,3 +1,4 @@
+import { h } from './core/dom.js';
 import { JsonStore } from './core/Storage.js';
 import { Settings } from './core/Settings.js';
 import { Repository } from './core/Repository.js';
@@ -151,9 +152,26 @@ export class App {
 
   #show(ViewClass, params) {
     this.#view?.destroy();
-    this.#view = new ViewClass(this.ctx, params);
-    this.#view.mount(this.root);
-    document.title = this.#view.title;
+    this.#view = null;
+    try {
+      this.#view = new ViewClass(this.ctx, params);
+      this.#view.mount(this.root);
+      document.title = this.#view.title;
+    } catch (error) {
+      // Never stay silently on the previous screen: say what failed and offer a way out.
+      console.error(error);
+      this.#view?.destroy();
+      this.#view = null;
+      this.root.replaceChildren(
+        h(
+          'main',
+          { class: 'flex col gap-3 p-4 mx-auto w-full max-w-sm min-h-screen justify-center', role: 'alert' },
+          h('h1', { class: 'text-xl bold' }, 'This screen could not open'),
+          h('p', { class: 'text-sm text-muted' }, String(error?.message ?? error)),
+          h('a', { class: 'btn btn-primary', href: '#/' }, 'Back to the start'),
+        ),
+      );
+    }
     window.scrollTo(0, 0);
     // Match screens (scorer / coach) keep the display on; everything else lets it sleep.
     if (this.#view instanceof MatchView) this.#wake.hold();
