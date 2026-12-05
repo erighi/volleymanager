@@ -14,6 +14,7 @@ import { DomainError } from '../models/errors.js';
 export class TeamRosterEditor extends Component {
   #root = h('section', { class: 'flex col gap-2' });
   #rows;
+  #group = `captain-${uid()}`; // one radio group per editor, so two editors on a page stay independent
 
   /** @param {Team|null} team the team being edited. @param {PlayerLibrary} library */
   constructor(team, library) {
@@ -162,7 +163,7 @@ export class TeamRosterEditor extends Component {
               { class: 'flex items-center gap-2 text-sm' },
               h('input', {
                 type: 'radio',
-                name: 'captain',
+                name: this.#group,
                 checked: row.captain,
                 'aria-label': `Captain: player ${index + 1}`,
                 onChange: () => {

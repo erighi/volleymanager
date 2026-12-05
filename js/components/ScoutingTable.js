@@ -9,14 +9,16 @@ export const markCell = ({ count, sum }) => (count ? `${count} · ${(sum / count
 
 /** Everything the coach has scouted so far, per player, for both teams (own team first). */
 export class ScoutingTable extends Component {
-  constructor(match) {
+  /** @param sides the teams to list; default both, own team first. */
+  constructor(match, sides = null) {
     super();
     this.match = match;
+    this.sides = sides;
   }
 
   render() {
     const { match } = this;
-    const sides = [match.mySide, ...SIDES.filter((s) => s !== match.mySide)];
+    const sides = this.sides ?? [match.mySide, ...SIDES.filter((s) => s !== match.mySide)];
     return h('div', { class: 'flex col gap-4' }, ...sides.map((side) => this.#team(side)));
   }
 

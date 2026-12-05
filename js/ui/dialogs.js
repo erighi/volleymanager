@@ -14,7 +14,7 @@ export class SubstitutionDialog {
     const out = team.player(outId);
     const used = state.current.subs[side];
     const max = match.config.subsPerSet;
-    const bench = state.benchOf(side);
+    const bench = state.subOptions(side, outId);
 
     return Modal.open(`${team.name}: replace ${out.label}`, (close) =>
       h(
@@ -34,11 +34,12 @@ export class SubstitutionDialog {
                     onClick: () => controller.substitute(side, outId, p.id) && close(),
                   },
                   h('span', { class: 'text-lg bold' }, String(p.number)),
+                  team.marks(p) ? h('span', { class: 'text-xs text-side bold' }, team.marks(p)) : null,
                   p.name ? h('span', { class: 'text-xs truncate' }, p.name) : null,
                 ),
               ),
             )
-          : h('p', {}, 'Nobody on the bench.'),
+          : h('p', {}, 'Nobody available to come on.'),
       ),
     );
   }
@@ -149,7 +150,7 @@ export class LineupDialog {
             'select',
             { class: 'select', 'aria-label': `${team.name} position ${index + 1}` },
             team.players.map((p) =>
-              h('option', { value: p.id, selected: p.id === playerId }, p.label),
+              h('option', { value: p.id, selected: p.id === playerId }, [p.label, team.marks(p)].filter(Boolean).join(' · ')),
             ),
           );
           selects[side].push(select);
@@ -192,6 +193,53 @@ export class LineupDialog {
 }
 
 /** Date, venue and referee of a match. Shared info: both roles can fix it. */
+export class SetRecapDialog {
+  static open(match, number) {
+    const recap = match.state.setRecap(number);
+    if (!recap) return null;
+    const names = { home: match.team('home').name, away: match.team('away').name };
+    const minutes = recap.durationMs == null ? null : Math.max(1, Math.round(recap.durationMs / 60000));
+    const row = (label, home, away) =>
+      h(
+        'div',
+        { class: 'flex items-center justify-between gap-3 py-1 border-b' },
+        h('span', { class: 'bold tabular side-home text-side' }, String(home)),
+        h('span', { class: 'text-sm text-muted text-center grow' }, label),
+        h('span', { class: 'bold tabular side-away text-side' }, String(away)),
+      );
+    return Modal.open(`Set ${number} recap`, (close) =>
+      h(
+        'div',
+        { class: 'flex col gap-3', 'aria-label': 'Set recap' },
+        h(
+          'div',
+          { class: `side-${recap.winner} flex col items-center gap-1 text-center` },
+          h('span', { class: 'text-xs upper text-muted' }, 'Set won by'),
+          h('span', { class: 'text-xl bold text-side' }, names[recap.winner]),
+          h('span', { class: 'text-xl bold tabular' }, `${recap.score.home}–${recap.score.away}`),
+          minutes != null ? h('span', { class: 'text-sm text-muted' }, `${minutes} min`) : null,
+        ),
+        h(
+          'div',
+          { class: 'flex items-center justify-between text-xs upper bold' },
+          h('span', { class: 'side-home text-side truncate' }, names.home),
+          h('span', { class: 'side-away text-side truncate' }, names.away),
+        ),
+        h(
+          'div',
+          { class: 'flex col' },
+          row('Longest run', recap.longestRun.home, recap.longestRun.away),
+          row('Biggest lead', recap.biggestLead.home, recap.biggestLead.away),
+          row('Timeouts used', recap.timeouts.home, recap.timeouts.away),
+          row('Substitutions', recap.subs.home, recap.subs.away),
+        ),
+        h('span', { class: 'text-sm text-muted text-center' }, `Lead changed ${recap.leadChanges} ${recap.leadChanges === 1 ? 'time' : 'times'}`),
+        h('button', { class: 'btn btn-primary w-full', onClick: close }, 'Continue'),
+      ),
+    );
+  }
+}
+
 export class MatchDetailsDialog {
   static open(controller) {
     const fields = new MatchDetailsFields(controller.match.details);
@@ -219,14 +267,14 @@ export class MatchDetailsDialog {
 
 /** Free-text note into the match log, optionally about one player (e.g. an opposing hitter). */
 export class NoteDialog {
-  static open(controller, { placeholder = 'e.g. Their #9 hits cross-court' } = {}) {
+  static open(controller, { placeholder = 'e.g. Their #9 hits cross-court', sides = SIDES } = {}) {
     const { match } = controller;
     const input = h('textarea', { class: 'textarea', placeholder, rows: 3 });
     const about = h(
       'select',
       { class: 'select', 'aria-label': 'About' },
       h('option', { value: '' }, 'Nobody in particular'),
-      SIDES.map((side) =>
+      sides.map((side) =>
         h(
           'optgroup',
           { label: match.team(side).name },
@@ -267,13 +315,17 @@ export class ScorerSubPicker {
             'button',
             {
               class: 'btn btn-side flex col',
+              disabled: controller.state.isLocked(side, p.id),
+              title: controller.state.isLocked(side, p.id) ? 'Already swapped this set' : null,
               onClick: () => {
                 close();
                 SubstitutionDialog.open(controller, side, p.id);
               },
             },
             h('span', { class: 'text-lg bold' }, String(p.number)),
+            team.marks(p) ? h('span', { class: 'text-xs text-side bold' }, team.marks(p)) : null,
             p.name ? h('span', { class: 'text-xs truncate' }, p.name) : null,
+            controller.state.isLocked(side, p.id) ? h('span', { class: 'slot-lock', 'aria-hidden': 'true' }, '🔒') : null,
           ),
         ),
       ),
@@ -290,7 +342,7 @@ export class PlayerSheet {
     const { match, state } = controller;
     const team = match.team(side);
     const player = team.player(playerId);
-    const bench = state.benchOf(side);
+    const bench = state.subOptions(side, playerId);
     const used = state.current.subs[side];
     const limit = match.config.subsPerSet;
     const mine = state.scoutOf(playerId);
@@ -341,7 +393,7 @@ export class PlayerSheet {
                 ),
               ),
             )
-          : h('p', { class: 'text-sm text-muted' }, 'Nobody on the bench.');
+          : h('p', { class: 'text-sm text-muted' }, 'Nobody available to come on.');
 
       const section = (title, hint, ...children) =>
         h(
@@ -363,12 +415,16 @@ export class PlayerSheet {
         section(
           'Substitute now',
           `Substitutions used: ${used} of ${limit ?? 'unlimited'}`,
-          benchGrid((p) => controller.substitute(side, playerId, p.id) && close(), limit !== null && used >= limit),
+          state.isLocked(side, playerId)
+            ? h('p', { class: 'text-sm text-muted' }, 'Already swapped this set: no further substitutions for this player.')
+            : benchGrid((p) => controller.substitute(side, playerId, p.id) && close(), limit !== null && used >= limit),
         ),
         section(
           'Plan a substitution',
           'Queue it now, make it later from the Plan tab.',
-          benchGrid((p) => {
+          state.isLocked(side, playerId)
+            ? h('p', { class: 'text-sm text-muted' }, 'Already swapped this set.')
+            : benchGrid((p) => {
             if (!controller.planSub(side, playerId, p.id)) return;
             Toast.show('Substitution planned');
             close();
@@ -405,6 +461,50 @@ export class RosterDialog {
         h('p', { class: 'text-xs text-muted' }, 'One player per line: shirt number, then name. The first six start.'),
         input,
         h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save roster'),
+      ),
+    );
+  }
+}
+
+/** Coach: which of your players on court did it? Pick one, or skip. `onPick(playerId | null)`. */
+export class PlayerPickDialog {
+  static open(controller, side, title, onPick) {
+    const { match, state } = controller;
+    const team = match.team(side);
+    const onCourt = state.current.lineups[side].map((id) => team.player(id));
+    return Modal.open(title, (close) =>
+      h(
+        'div',
+        { class: `side-${side} flex col gap-3` },
+        h(
+          'div',
+          { class: 'grid cols-3 gap-2' },
+          onCourt.map((p) =>
+            h(
+              'button',
+              {
+                class: 'btn btn-side flex col',
+                onClick: () => {
+                  close();
+                  onPick(p.id);
+                },
+              },
+              h('span', { class: 'text-lg bold' }, String(p.number)),
+              p.name ? h('span', { class: 'text-xs truncate' }, p.name) : null,
+            ),
+          ),
+        ),
+        h(
+          'button',
+          {
+            class: 'btn',
+            onClick: () => {
+              close();
+              onPick(null);
+            },
+          },
+          'Skip: no player',
+        ),
       ),
     );
   }

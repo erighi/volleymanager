@@ -64,11 +64,17 @@ Listed on the role picker as "Coming soon". The live view (scoreboard, both cour
 
 The coach keeps a **player library** (`vk.players`) of people, independent of any team, and **teams** (`vk.teams`) that list players from it with a shirt number per team. A player can be in several teams. `TeamLibrary` resolves a saved team into a `Team` with the players' current names, so a rename shows everywhere; deleting a player removes them from every roster. Matches and tournaments copy a team (`Team.snapshot()`), keeping the player ids, and are never changed by later edits. Older saves with inline players are migrated on first load.
 
-There are no user profiles yet, so teams are not assigned to coaches: the library is the device's coach library. When creating a match the coach picks one of the existing teams or creates a new one (saved to the library). In a match the coach manages only their own team's roster (new-match form: "Your team is" home or away; the opponent is a name with shirts 1-12). The scorer enters both rosters.
+There are no user profiles yet, so teams are not assigned to coaches: the library is the device's coach library. When creating a match the coach picks one of the existing teams or creates a new one (saved to the library). The scorer's roster is deliberately small: shirt number, name, libero (at most two) and one captain (not a libero), as on a score sheet. L and C are marked on the court and in the substitution pickers.
+
+In a match the coach manages only their own team's roster (new-match form: "Your team is" home or away; the opponent is a name with shirts 1-12). The scorer enters both rosters.
 
 Every player on a coach roster has a position (S setter, O opposite, H outside hitter, M middle, L libero, at most two) and the team has one captain. They live with the team (a player may hold a different position in each team) and are copied into the match roster.
 
 ## Coach
+
+The coach also records how points were won or lost by the scouted team (attack, ace, block, errors) and which of their players did it. The scorer never does: its points are just the team that scored. In the event record the coach's point carries `reason` and `playerId`.
+
+For now the coach scouts their own team only: the opponent is hidden except for the score tally. `CoachView.scoutedSides()` decides which teams are scouted, so scouting both or the opponent can be added later.
 Owns the **team library** (`#/coach/teams`, key `vk.teams`): create, rename and delete teams, add, edit and remove players (shirt number 0-99 plus optional name, at least 6 players, unique numbers and team names). The library is the coach's own: the scorer never sees it (`Role.canManageTeams` decides who gets the routes and the pickers).
 
 **Match teams are separate from library teams.** Picking a saved team when creating a match or tournament makes a *snapshot*: a new team id, the same player ids, and `sourceId` pointing back at the library team. The match roster is then its own list, so it can differ from the saved team (a player absent, a different shirt number) and editing either never changes the other. The scorer's teams come from the match itself (typed when creating it, or, in phase 2, received from the coach).

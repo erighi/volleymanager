@@ -112,6 +112,70 @@ test('timeouts and substitutions are limited and validated', () => {
   );
 });
 
+test('a substitute remembers who they replaced', () => {
+  const match = newMatch();
+  const [starter] = match.state.current.lineups.home;
+  const [b1] = match.state.benchOf('home');
+  match.record('sub', { side: 'home', outId: starter, inId: b1.id });
+  assert.equal(match.state.current.replacing.home[b1.id], starter);
+  match.record('sub', { side: 'home', outId: b1.id, inId: starter });
+  assert.deepEqual(match.state.current.replacing.home, {});
+});
+
+test('swapped players can only swap back with each other', () => {
+  const match = newMatch();
+  const [starter, other] = match.state.current.lineups.home;
+  const [b1, b2] = match.state.benchOf('home');
+  match.record('sub', { side: 'home', outId: starter, inId: b1.id });
+
+  // the substitute can only be replaced by the player they swapped with
+  assert.throws(() => match.record('sub', { side: 'home', outId: b1.id, inId: b2.id }), /can only be replaced by/);
+  assert.deepEqual(match.state.subOptions('home', b1.id).map((p) => p.id), [starter]);
+
+  // the player who went out can only come back for their replacement
+  assert.throws(() => match.record('sub', { side: 'home', outId: other, inId: starter }), /can only return for/);
+  assert.ok(!match.state.subOptions('home', other).some((p) => p.id === starter));
+  assert.ok(match.state.subOptions('home', other).some((p) => p.id === b2.id));
+
+  match.record('sub', { side: 'home', outId: b1.id, inId: starter });
+});
+
+test('once a pair has swapped and swapped back, neither can be substituted again this set', () => {
+  const match = newMatch();
+  const [starter, other] = match.state.current.lineups.home;
+  const [b1, b2] = match.state.benchOf('home');
+  match.record('sub', { side: 'home', outId: starter, inId: b1.id });
+  match.record('sub', { side: 'home', outId: b1.id, inId: starter });
+
+  assert.throws(() => match.record('sub', { side: 'home', outId: starter, inId: b2.id }), /cannot be substituted again/);
+  assert.throws(() => match.record('sub', { side: 'home', outId: other, inId: b1.id }), /cannot be substituted again/);
+  assert.deepEqual(match.state.subOptions('home', starter), []);
+  assert.ok(!match.state.subOptions('home', other).some((p) => p.id === b1.id));
+  assert.throws(() => match.record('planSub', { side: 'home', outId: other, inId: b1.id }), /already been swapped/);
+  assert.equal(match.state.isLocked('home', b1.id), true);
+
+  // another player can still go through a swap, and the lock ends with the set
+  match.record('sub', { side: 'home', outId: other, inId: b2.id });
+  assert.equal(match.state.isLocked('home', b2.id), false);
+});
+
+test('a finished set has a recap: runs, leads, lead changes and what was used', () => {
+  const match = newMatch();
+  points(match, 'away', 2);
+  points(match, 'home', 4);
+  points(match, 'away', 1);
+  match.record('timeout', { side: 'home' });
+  points(match, 'home', 21);
+  const recap = match.state.setRecap(1);
+  assert.equal(recap.winner, 'home');
+  assert.deepEqual(recap.longestRun, { home: 21, away: 2 });
+  assert.equal(recap.biggestLead.home > 20, true);
+  assert.equal(recap.biggestLead.away, 2);
+  assert.equal(recap.leadChanges, 1);
+  assert.deepEqual(recap.timeouts, { home: 1, away: 0 });
+  assert.equal(match.state.setRecap(9), null);
+});
+
 test('rejected events leave state and event list untouched', () => {
   const match = newMatch();
   points(match, 'home', 2);
@@ -121,13 +185,36 @@ test('rejected events leave state and event list untouched', () => {
   assert.equal(match.state.current.score.home, 2);
 });
 
-test('a point records only the side: the scorer keeps no player or point-type data', () => {
+test('the scorer records a point as only the side; the coach adds how and who', () => {
   const match = newMatch();
   points(match, 'home', 2);
-  const [point] = match.events.filter((e) => e.type === 'point');
-  assert.deepEqual(Object.keys(point).sort(), ['id', 'side', 't', 'type'].filter((k) => k in point));
-  assert.equal(match.state.statFor, undefined);
+  assert.deepEqual(Object.keys(match.events.filter((e) => e.type === 'point')[0]).filter((k) => k !== 'id' && k !== 't'), ['type', 'side']);
   assert.equal(match.state.log.at(-1).text, 'Home scores');
+  const [p1, p2] = match.home.players;
+  const [q1] = match.away.players;
+  match.record('point', { side: 'home', reason: 'ace', playerId: p1.id });
+  match.record('point', { side: 'home', reason: 'attack', playerId: p2.id });
+  match.record('point', { side: 'home', reason: 'block' }); // no player named
+  match.record('point', { side: 'away', reason: 'error', playerId: p1.id }); // home's p1 made the error
+  match.record('point', { side: 'away', reason: 'attack', playerId: q1.id });
+  assert.deepEqual(match.state.statFor(p1.id), { points: 1, attack: 0, ace: 1, block: 0, errors: 1 });
+  assert.deepEqual(match.state.statFor(p2.id), { points: 1, attack: 1, ace: 0, block: 0, errors: 0 });
+  assert.equal(match.state.statFor(q1.id).attack, 1);
+  assert.deepEqual(match.state.reasonTotals.home, { other: 2, ace: 1, attack: 1, block: 1 });
+  assert.deepEqual(match.state.reasonTotals.away, { error: 1, attack: 1 });
+  assert.match(match.state.log.at(-3).text, /Home: Block|Away: Error by the other team/);
+  assert.equal(match.state.current.score.home, 5);
+});
+
+test('point types and players are validated', () => {
+  const match = newMatch();
+  const [p1] = match.home.players;
+  const [q1] = match.away.players;
+  assert.throws(() => match.record('point', { side: 'home', reason: 'magic' }), /Unknown point type/);
+  assert.throws(() => match.record('point', { side: 'home', reason: 'attack', playerId: q1.id }), /not on the right team/);
+  assert.throws(() => match.record('point', { side: 'home', reason: 'opp_error', playerId: p1.id }), DomainError);
+  assert.throws(() => match.record('point', { side: 'home', reason: 'other', playerId: p1.id }), /does not name a player/);
+  assert.equal(match.state.current.score.home, 0, 'a rejected point changes nothing');
 });
 
 test('undo replays state, including across a set boundary', () => {

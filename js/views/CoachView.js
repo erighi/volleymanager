@@ -1,11 +1,11 @@
-import { cx, h } from '../core/dom.js';
+import { h } from '../core/dom.js';
 import { SIDES } from '../models/constants.js';
 import { PlannedSubs } from '../components/PlannedSubs.js';
+import { PointsSummary } from '../components/PointsSummary.js';
 import { RotationPlanner } from '../components/RotationPlanner.js';
 import { ScoutingTable } from '../components/ScoutingTable.js';
-import { Segmented } from '../components/Segmented.js';
 import { SetReview } from '../components/SetReview.js';
-import { NoteDialog, PlayerSheet } from '../ui/dialogs.js';
+import { NoteDialog, PlayerPickDialog, PlayerSheet } from '../ui/dialogs.js';
 import { Court } from '../components/Court.js';
 import { MatchClock } from '../components/MatchClock.js';
 import { targetText } from '../components/Scoreboard.js';
@@ -58,9 +58,20 @@ export class CoachView extends MatchView {
     );
   }
 
+  /**
+   * The teams the coach scouts and manages. For now only their own: the opponent is hidden
+   * everywhere except the score tally. Scouting both teams, or the opponent, comes later.
+   */
+  scoutedSides() {
+    return [this.match.mySide];
+  }
+
   panel(tab) {
     if (tab === 'court') return this.#board();
-    if (tab === 'scout') return new ScoutingTable(this.match).render();
+    if (tab === 'scout') {
+      const sides = this.scoutedSides();
+      return h('div', { class: 'flex col gap-4' }, ...sides.map((side) => new PointsSummary(this.match, side).render()), new ScoutingTable(this.match, sides).render());
+    }
     if (tab === 'plan') return this.#plan();
     return null;
   }
@@ -78,6 +89,37 @@ export class CoachView extends MatchView {
     };
   }
 
+  /**
+   * The ways a point is won or lost for the scouted team. Winning ways credit one of our
+   * players (attack, ace, block); losing ways are the opponent's (not scouted) or our own
+   * error, which can name who made it. Each button is [label, reason, ask-for-a-player?].
+   */
+  #waysFor(side) {
+    const mine = this.match.mySide;
+    return side === mine
+      ? [
+          ['Attack', 'attack', true],
+          ['Ace', 'ace', true],
+          ['Block', 'block', true],
+          ['Their error', 'error', false],
+        ]
+      : [
+          ['Their attack', 'attack', false],
+          ['Their ace', 'ace', false],
+          ['Their block', 'block', false],
+          ['Our error', 'error', true],
+        ];
+  }
+
+  /** Record a point for `side` with its way, asking which of our players when that matters. */
+  #award(side, label, reason, askPlayer) {
+    const { controller, match } = this;
+    if (!askPlayer) return controller.score(side, reason);
+    return PlayerPickDialog.open(controller, match.mySide, `${label}: who?`, (playerId) =>
+      controller.score(side, reason, playerId),
+    );
+  }
+
   controls() {
     const { match, controller } = this;
     const { state, config } = match;
@@ -86,17 +128,6 @@ export class CoachView extends MatchView {
     return h(
       'section',
       { class: 'flex col gap-3', 'aria-label': 'Coaching tools' },
-      h(
-        'div',
-        { class: 'flex col gap-1' },
-        h('span', { class: 'text-xs text-muted' }, 'Scouting for'),
-        new Segmented({
-          label: 'Scouting for',
-          options: SIDES.map((side) => ({ id: side, label: match.team(side).name })),
-          value: mine,
-          onChange: (side) => controller.setMySide(side),
-        }).render(),
-      ),
       h(
         'div',
         { class: 'grid cols-2 gap-3' },
@@ -109,86 +140,70 @@ export class CoachView extends MatchView {
               { class: 'btn btn-side btn-lg', disabled: !state.isLive, onClick: () => controller.score(side, 'other') },
               `Rally: ${match.team(side).name}${side === mine ? ' (us)' : ''}`,
             ),
-            this.timeoutButton(side, 'btn-sm'),
             h(
-              'span',
-              { class: 'text-xs text-muted text-center' },
-              `Subs ${state.current.subs[side]} / ${config.subsPerSet ?? '∞'}`,
+              'div',
+              { class: 'grid cols-2 gap-2', 'aria-label': side === mine ? 'We won the point by' : 'We lost the point by' },
+              this.#waysFor(side).map(([label, reason, ask]) =>
+                h(
+                  'button',
+                  { class: 'btn btn-sm', disabled: !state.isLive, onClick: () => this.#award(side, label, reason, ask) },
+                  label,
+                ),
+              ),
             ),
+            this.timeoutButton(side, 'btn-sm'),
+            side === mine
+              ? h(
+                  'span',
+                  { class: 'text-xs text-muted text-center' },
+                  `Subs ${state.current.subs[side]} / ${config.subsPerSet ?? '∞'}`,
+                )
+              : null,
           ),
         ),
       ),
       h(
         'p',
         { class: 'text-xs text-muted text-center' },
-        'Your own tally. Tap a player on the Court tab to scout, substitute or plan a swap.',
+        'Your own tally: say how each point was won or lost. Tap a player on the Court tab to scout, substitute or plan a swap.',
       ),
-      state.status === 'live' ? null : new SetReview({ match, onNote: () => NoteDialog.open(controller, { placeholder: 'What will you change next set?' }) }).render(),
+      state.status === 'live' ? null : new SetReview({ match, onNote: () => NoteDialog.open(controller, { placeholder: 'What will you change next set?', sides: this.scoutedSides() }) }).render(),
       h(
         'div',
         { class: 'grid cols-2 gap-3' },
-        h('button', { class: 'btn', onClick: () => NoteDialog.open(controller) }, 'Add note'),
+        h('button', { class: 'btn', onClick: () => NoteDialog.open(controller, { sides: this.scoutedSides() }) }, 'Add note'),
         h('button', { class: 'btn btn-danger', onClick: () => controller.undo() }, 'Undo last entry'),
       ),
     );
   }
 
-  /** Your court, tappable: grade, substitute, plan. The opponent is a compact rotation line you can scout from too. */
+  /** Your court, tappable: grade, substitute, plan. The opponent is not shown (scouting them comes later). */
   #board() {
     const { match, selection } = this;
-    const { state } = match;
-    const mine = match.mySide;
-    const theirs = SIDES.find((side) => side !== mine);
-    const set = state.current;
-    const open = (side, playerId) => PlayerSheet.open(this.controller, side, playerId);
-    const opponent = match.team(theirs);
     return h(
       'div',
       { class: 'flex col gap-4' },
       new Court({
         match,
-        side: mine,
+        side: match.mySide,
         label: 'Your team',
         selection,
         onSelect: this.onCourtSelect(),
         badge: this.courtBadge(),
       }).render(),
-      h(
-        'section',
-        { class: `side-${theirs} card flex col gap-2`, 'aria-label': `${opponent.name} lineup` },
-        h('h2', { class: 'text-sm upper text-side bold' }, `${opponent.name} · rotation`),
-        h(
-          'div',
-          { class: 'flex gap-2 wrap' },
-          set.lineups[theirs].map((id, index) => {
-            const player = opponent.player(id);
-            return h(
-              'button',
-              {
-                class: cx('btn btn-sm', index === 0 && set.serving === theirs && 'btn-primary'),
-                disabled: !state.isLive,
-                'aria-label': `${player.label}, position ${index + 1}`,
-                onClick: () => open(theirs, id),
-              },
-              `${index + 1} · #${player.number}`,
-            );
-          }),
-        ),
-        h('span', { class: 'text-xs text-muted' }, 'Position 1 serves. Tap a player to scout them.'),
-      ),
     );
   }
 
   #plan() {
     const { match, controller } = this;
-    const mine = match.mySide;
-    const sides = [mine, ...SIDES.filter((s) => s !== mine)];
+    const sides = this.scoutedSides();
     return h(
       'div',
       { class: 'flex col gap-4' },
       ...sides.map((side) => new RotationPlanner({ match, side }).render()),
       new PlannedSubs({
         match,
+        sides,
         onMake: (side, plan) => controller.substitute(side, plan.outId, plan.inId, plan.id),
         onDrop: (side, plan) => controller.dropPlan(side, plan.id),
       }).render(),

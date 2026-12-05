@@ -20,6 +20,11 @@ export class Team {
     return this.players.find((p) => p.id === id) ?? null;
   }
 
+  /** "L" for a libero, "C" for the captain, both when needed: the marks on a score sheet. Empty for everyone else. */
+  marks(player) {
+    return [player.position === 'L' ? 'L' : null, this.captainId === player.id ? 'C' : null].filter(Boolean).join(' ');
+  }
+
   /** "#4 Ana · S · Captain": a player as the coach reads a roster. */
   describe(player) {
     return [player.label, player.position, this.captainId === player.id ? 'Captain' : null].filter(Boolean).join(' · ');
@@ -68,8 +73,8 @@ export class Team {
   }
 
   /**
-   * What a coach must set on a roster: every player has a position (S, O, H, M, L), at most
-   * two are liberos, and exactly one is appointed captain. `entries` are
+   * What a coach must set on a roster: every player has a position (S, O, H, M, L), at most two
+   * are liberos, and exactly one is appointed captain (not a libero). `entries` are
    * [{ position, captain }] (the same list that passed checkRoster).
    */
   static checkCoachRoster(entries) {
@@ -78,11 +83,24 @@ export class Team {
         throw new DomainError(`Choose a position for ${e.name || `#${e.number}`}`);
       }
     }
+    Team.#checkLiberosAndCaptain(entries);
+  }
+
+  /**
+   * What the scorer enters per player: name, shirt number, libero or not, and one captain
+   * (not a libero). Entries are [{ position: 'L' | null, captain }].
+   */
+  static checkMatchRoster(entries) {
+    Team.#checkLiberosAndCaptain(entries);
+  }
+
+  static #checkLiberosAndCaptain(entries) {
     if (entries.filter((e) => e.position === 'L').length > MAX_LIBEROS) {
       throw new DomainError(`A team can have at most ${MAX_LIBEROS} liberos`);
     }
-    const captains = entries.filter((e) => e.captain).length;
-    if (captains !== 1) throw new DomainError('Appoint one captain');
+    const captains = entries.filter((e) => e.captain);
+    if (captains.length !== 1) throw new DomainError('Appoint one captain');
+    if (captains[0].position === 'L') throw new DomainError('The libero cannot be the captain');
   }
 
   /** Independent copy (same ids). */

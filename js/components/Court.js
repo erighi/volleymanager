@@ -18,6 +18,7 @@ export class Court extends Component {
     const set = state.current;
     const team = match.team(side);
     const lineup = set.lineups[side];
+    const subbing = new Set(state.plans[side].map((p) => p.outId));
 
     const slots = COURT_LAYOUT.map((position) => {
       const player = team.player(lineup[position - 1]);
@@ -25,14 +26,22 @@ export class Court extends Component {
       const selected = this.selection?.is(side, player.id);
       const interactive = Boolean(this.onSelect) && state.isLive;
 
+      const originalId = set.replacing?.[side]?.[player.id];
+      const original = originalId ? team.player(originalId) : null;
+
       const body = [
         h('span', { class: 'slot-pos' }, String(position)),
         h('span', { class: 'text-xl bold tabular' }, String(player.number)),
         player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null,
         badgeText ? h('span', { class: 'text-xs text-side bold' }, badgeText) : null,
+        original ? h('span', { class: 'slot-replaced', title: `Replaced #${original.number}` }, String(original.number)) : null,
+        state.isLocked(side, player.id) ? h('span', { class: 'slot-lock', role: 'img', 'aria-label': 'Already swapped this set', title: 'Already swapped this set' }, '🔒') : null,
+        team.marks(player) ? h('span', { class: 'slot-marks', title: 'L libero, C captain' }, team.marks(player)) : null,
       ];
+      const isSubbing = subbing.has(player.id);
       const className = cx(
         'slot',
+        isSubbing && 'is-subbing',
         selected && 'is-selected',
         position === 1 && set.serving === side && 'is-server',
       );

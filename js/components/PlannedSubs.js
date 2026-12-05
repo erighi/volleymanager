@@ -4,15 +4,15 @@ import { SIDES } from '../models/constants.js';
 
 /** Substitutions queued by the coach, each executable with one tap. */
 export class PlannedSubs extends Component {
-  constructor({ match, onMake, onDrop }) {
+  constructor({ match, onMake, onDrop, sides = null }) {
     super();
-    Object.assign(this, { match, onMake, onDrop });
+    Object.assign(this, { match, onMake, onDrop, sides });
   }
 
   render() {
     const { match } = this;
     const { state } = match;
-    const sides = [match.mySide, ...SIDES.filter((s) => s !== match.mySide)];
+    const sides = this.sides ?? [match.mySide, ...SIDES.filter((s) => s !== match.mySide)];
 
     return h(
       'section',

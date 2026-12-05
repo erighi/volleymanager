@@ -144,3 +144,18 @@ test('editing a roster by shirt number keeps positions and the captain', () => {
   assert.deepEqual(team.players.map((p) => p.position), ['S', 'L', null]);
   assert.equal(team.captain.name, 'Bo');
 });
+
+test('the scorer roster is shirt number, name, libero and one captain who is not a libero', () => {
+  const base = () => [1, 2, 3, 4, 5, 6].map((n) => ({ number: n, name: '', position: null, captain: n === 1 }));
+  Team.checkMatchRoster(base());
+  assert.throws(() => Team.checkMatchRoster(base().map((e) => ({ ...e, captain: false }))), /Appoint one captain/);
+  assert.throws(() => Team.checkMatchRoster(base().map((e) => ({ ...e, position: e.number > 3 ? 'L' : null }))), /at most 2 liberos/);
+  assert.throws(() => Team.checkMatchRoster(base().map((e) => (e.captain ? { ...e, position: 'L' } : e))), /libero cannot be the captain/);
+  assert.throws(() => Team.checkCoachRoster(base().map((e) => ({ ...e, position: e.captain ? 'L' : 'H' }))), /libero cannot be the captain/);
+});
+
+test('score-sheet marks: L for the libero, C for the captain', () => {
+  const team = new Team({ name: 'T', players: [{ number: 1, position: 'L' }, { number: 2 }, { number: 3, position: 'H' }], });
+  team.captainId = team.players[2].id;
+  assert.deepEqual(team.players.map((p) => team.marks(p)), ['L', '', 'C']);
+});

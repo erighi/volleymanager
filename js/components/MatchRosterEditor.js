@@ -1,0 +1,145 @@
+import { Component } from '../core/Component.js';
+import { h } from '../core/dom.js';
+import { uid } from '../core/uid.js';
+import { MAX_LIBEROS } from '../models/constants.js';
+
+/**
+ * The scorer's roster for one team: shirt number, name, libero or not, and one captain.
+ * Nothing else is recorded. `entries()` returns [{ number, name, position: 'L' | null, captain }]
+ * for Team.checkRoster and Team.checkMatchRoster.
+ */
+export class MatchRosterEditor extends Component {
+  #root = h('section', { class: 'flex col gap-2' });
+  #group = `captain-${uid()}`;
+  #rows;
+
+  /** Starts with `count` numbered players, the first one captain. */
+  constructor(count = 12) {
+    super();
+    this.#rows = Array.from({ length: count }, (_, i) => ({
+      key: uid(),
+      number: String(i + 1),
+      name: '',
+      libero: false,
+      captain: i === 0,
+    }));
+  }
+
+  entries() {
+    return this.#rows
+      .filter((r) => r.number.trim() || r.name.trim())
+      .map((r) => ({
+        number: r.number.trim() === '' ? NaN : Number(r.number),
+        name: r.name.trim(),
+        position: r.libero ? 'L' : null,
+        captain: r.captain,
+      }));
+  }
+
+  render() {
+    this.#paint();
+    return this.#root;
+  }
+
+  #nextNumber() {
+    const used = this.#rows.map((r) => Number(r.number)).filter(Number.isInteger);
+    return used.length ? Math.max(...used) + 1 : 1;
+  }
+
+  #paint() {
+    this.#root.replaceChildren(
+      h(
+        'div',
+        { class: 'flex items-center justify-between' },
+        h('span', { class: 'text-sm text-muted' }, 'Roster for this match'),
+        h('span', { class: 'chip tabular' }, `${this.#rows.length} players`),
+      ),
+      ...this.#rows.map((row, index) =>
+        h(
+          'div',
+          { class: 'flex items-center gap-2' },
+          h('input', {
+            class: 'input w-16 text-center tabular',
+            type: 'number',
+            inputmode: 'numeric',
+            min: 0,
+            max: 99,
+            value: row.number,
+            placeholder: '#',
+            'aria-label': `Shirt number, player ${index + 1}`,
+            onInput: (e) => {
+              row.number = e.target.value;
+            },
+          }),
+          h('input', {
+            class: 'input grow',
+            value: row.name,
+            placeholder: 'Name',
+            'aria-label': `Name, player ${index + 1}`,
+            onInput: (e) => {
+              row.name = e.target.value;
+            },
+          }),
+          h(
+            'label',
+            { class: 'flex items-center gap-1 text-xs' },
+            h('input', {
+              type: 'checkbox',
+              checked: row.libero,
+              'aria-label': `Libero: player ${index + 1}`,
+              onChange: (e) => {
+                row.libero = e.target.checked;
+              },
+            }),
+            'L',
+          ),
+          h(
+            'label',
+            { class: 'flex items-center gap-1 text-xs' },
+            h('input', {
+              type: 'radio',
+              name: this.#group,
+              checked: row.captain,
+              'aria-label': `Captain: player ${index + 1}`,
+              onChange: () => {
+                this.#rows.forEach((r) => (r.captain = r === row));
+              },
+            }),
+            'C',
+          ),
+          h(
+            'button',
+            {
+              class: 'btn btn-sm',
+              type: 'button',
+              'aria-label': `Remove player ${index + 1}`,
+              onClick: () => {
+                this.#rows.splice(index, 1);
+                this.#paint();
+              },
+            },
+            '✕',
+          ),
+        ),
+      ),
+      h(
+        'button',
+        {
+          class: 'btn btn-sm',
+          type: 'button',
+          onClick: () => {
+            this.#rows.push({ key: uid(), number: String(this.#nextNumber()), name: '', libero: false, captain: false });
+            this.#paint();
+            [...this.#root.querySelectorAll('input')].at(-1)?.focus();
+          },
+        },
+        '+ Add player',
+      ),
+      h(
+        'span',
+        { class: 'text-xs text-muted' },
+        `L: libero (at most ${MAX_LIBEROS}). C: the captain, one per team, not a libero. The first six start.`,
+      ),
+    );
+  }
+}

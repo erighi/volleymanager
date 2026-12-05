@@ -1,5 +1,7 @@
 import {
+  CREDITED_REASONS,
   GRADES,
+  REASONS,
   SIDES,
   SIDE_SWITCH_POINTS,
   SKILLS,
@@ -9,6 +11,7 @@ import { DomainError } from './errors.js';
 import { rotate } from './rotation.js';
 
 const zero = () => ({ home: 0, away: 0 });
+const emptyStat = () => ({ points: 0, attack: 0, ace: 0, block: 0, errors: 0 });
 
 /**
  * Everything derived from a match's event list: scores, rotations, timeouts,
@@ -28,7 +31,9 @@ export class MatchState {
     this.log = [];
     /** Match clock: runs from the first whistle until the match ends. */
     this.clock = { startedAt: null, endedAt: null };
-    /** Coach data: scouting marks, and substitutions queued for later. */
+    /** Coach data: how points were won, per player and per team; scouting marks; substitutions queued for later. */
+    this.stats = new Map();
+    this.reasonTotals = { home: {}, away: {} }; // by the team that won the point
     this.scouting = [];
     this.plans = { home: [], away: [] };
     /** The toss waiting for its set to start (null once used), and every toss so far. */
@@ -135,9 +140,71 @@ export class MatchState {
     );
   }
 
+  statFor(playerId) {
+    return this.stats.get(playerId) ?? emptyStat();
+  }
+
+  #stat(playerId) {
+    if (!this.stats.has(playerId)) this.stats.set(playerId, emptyStat());
+    return this.stats.get(playerId);
+  }
+
   benchOf(side) {
     const onCourt = new Set(this.current.lineups[side]);
     return this.match.team(side).players.filter((p) => !onCourt.has(p.id));
+  }
+
+  /**
+   * Who may come on for `outId`. A substitute can only be replaced by the player they
+   * stood in for, and a player who went out can only return for their replacement.
+   * Everyone else is free to take a fresh player's place.
+   */
+  /** Numbers for the recap of one set, worked out from the point log. */
+  setRecap(number) {
+    const set = this.sets.find((x) => x.number === number);
+    if (!set) return null;
+    const zero = () => ({ home: 0, away: 0 });
+    const longestRun = zero();
+    const biggestLead = zero();
+    let run = { side: null, length: 0 };
+    let leader = null;
+    let leadChanges = 0;
+    let level = 0;
+    for (const entry of this.log) {
+      if (entry.set !== number || entry.type !== 'point') continue;
+      const [home, away] = entry.score.split('–').map(Number);
+      run = run.side === entry.side ? { side: entry.side, length: run.length + 1 } : { side: entry.side, length: 1 };
+      longestRun[run.side] = Math.max(longestRun[run.side], run.length);
+      if (home > away) biggestLead.home = Math.max(biggestLead.home, home - away);
+      if (away > home) biggestLead.away = Math.max(biggestLead.away, away - home);
+      const now = home === away ? null : home > away ? 'home' : 'away';
+      if (now && leader && now !== leader) leadChanges += 1;
+      if (now) leader = now;
+      if (home === away) level += 1;
+    }
+    return {
+      number,
+      score: { ...set.score },
+      winner: set.winner,
+      durationMs: set.startedAt != null && set.endedAt != null ? Math.max(0, set.endedAt - set.startedAt) : null,
+      longestRun,
+      biggestLead,
+      leadChanges,
+      timeouts: { ...set.timeouts },
+      subs: { ...set.subs },
+    };
+  }
+
+  isLocked(side, playerId) {
+    return this.current.locked[side].includes(playerId);
+  }
+
+  subOptions(side, outId) {
+    if (this.isLocked(side, outId)) return [];
+    const marks = this.current.replacing[side];
+    if (marks[outId]) return this.benchOf(side).filter((p) => p.id === marks[outId]);
+    const replaced = new Set(Object.values(marks));
+    return this.benchOf(side).filter((p) => !replaced.has(p.id) && !this.isLocked(side, p.id));
   }
 
   elapsedMs(now = Date.now()) {
@@ -314,6 +381,8 @@ export class MatchState {
       timeouts: zero(),
       rotations: zero(),
       subs: zero(),
+      locked: { home: [], away: [] }, // done for the set: swapped in and back out
+      replacing: { home: {}, away: {} }, // on-court substitute id -> the player they replaced
       winner: null,
     };
     this.sets.push(set);
@@ -325,8 +394,18 @@ export class MatchState {
 
   #point(event) {
     const set = this.#liveSet();
-    const { side } = event; // a point is a point: who scored it and how is the coach's business
+    // The scorer sends just `side`. The coach adds how it was won (`reason`) and who did it (`playerId`).
+    const { side, reason = 'other', playerId = null } = event;
     this.#assertSide(side);
+    if (!(reason in REASONS)) throw new DomainError(`Unknown point type "${reason}"`);
+    let player = null;
+    let credit = null; // the team the player belongs to
+    if (playerId) {
+      credit = reason === 'error' ? otherSide(side) : side;
+      if (reason !== 'error' && !CREDITED_REASONS.has(reason)) throw new DomainError('That point type does not name a player');
+      player = this.match.team(credit).player(playerId);
+      if (!player) throw new DomainError('That player is not on the right team');
+    }
 
     if (this.clock.startedAt == null) this.clock.startedAt = event.t ?? null;
     set.score[side] += 1;
@@ -336,7 +415,17 @@ export class MatchState {
       set.lineups[side] = rotate(set.lineups[side]);
       set.rotations[side] += 1;
     }
-    this.#log(event, `${this.#name(side)} scores`, set);
+    this.reasonTotals[side][reason] = (this.reasonTotals[side][reason] ?? 0) + 1;
+    if (player) {
+      const stat = this.#stat(player.id);
+      if (reason === 'error') stat.errors += 1;
+      else {
+        stat[reason] += 1;
+        stat.points += 1;
+      }
+    }
+    const who = player ? ` · ${player.label}` : '';
+    this.#log(event, reason === 'other' ? `${this.#name(side)} scores` : `${this.#name(side)}: ${REASONS[reason]}${who}`, set);
     this.#checkSetEnd(set, side, event);
 
     // Deciding set: the teams change sides when the first team reaches 8 points.
@@ -377,8 +466,31 @@ export class MatchState {
     if (!team.player(inId) || lineup.includes(inId)) {
       throw new DomainError('Choose a player from the bench');
     }
+    for (const id of [outId, inId]) {
+      if (this.isLocked(side, id)) {
+        throw new DomainError(`${team.player(id).label} has already been swapped this set and cannot be substituted again`);
+      }
+    }
+    const marks = set.replacing[side];
+    if (marks[outId] && marks[outId] !== inId) {
+      throw new DomainError(`${team.player(outId).label} can only be replaced by ${team.player(marks[outId]).label}`);
+    }
+    if (!marks[outId]) {
+      const partner = Object.entries(marks).find(([, original]) => original === inId);
+      if (partner) {
+        throw new DomainError(`${team.player(inId).label} can only return for ${team.player(partner[0]).label}`);
+      }
+    }
     lineup[index] = inId;
     set.subs[side] += 1;
+    if (marks[outId]) {
+      // the pair has swapped back: neither plays any further part in substitutions this set
+      delete marks[outId];
+      set.locked[side].push(outId, inId);
+      this.plans[side] = this.plans[side].filter((p) => ![outId, inId].some((id) => p.outId === id || p.inId === id));
+    } else {
+      marks[inId] = outId;
+    }
     if (event.planId) this.plans[side] = this.plans[side].filter((p) => p.id !== event.planId);
     this.#log(
       event,
@@ -417,6 +529,9 @@ export class MatchState {
     if (!team.player(outId) || !team.player(inId) || outId === inId) {
       throw new DomainError('Choose two different players from this team');
     }
+    if (this.isLocked(side, outId) || this.isLocked(side, inId)) {
+      throw new DomainError('That player has already been swapped this set');
+    }
     if (this.plans[side].some((p) => p.outId === outId && p.inId === inId)) {
       throw new DomainError('That substitution is already planned');
     }
@@ -449,6 +564,7 @@ export class MatchState {
 
   #finishSet(set, side, event) {
     set.winner = side;
+    set.endedAt = event.t ?? null;
     this.setsWon[side] += 1;
     const needed = this.config.setsToWin;
     if (needed !== null && this.setsWon[side] >= needed) {

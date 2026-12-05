@@ -7,7 +7,7 @@ import { EventLog } from '../components/EventLog.js';
 import { Breadcrumbs } from '../components/Breadcrumbs.js';
 import { Scoreboard } from '../components/Scoreboard.js';
 import { Tabs } from '../components/Tabs.js';
-import { LineupDialog, MatchDetailsDialog, TossDialog } from '../ui/dialogs.js';
+import { LineupDialog, MatchDetailsDialog, SetRecapDialog, TossDialog } from '../ui/dialogs.js';
 import { Toast } from '../ui/Toast.js';
 
 /**
@@ -35,6 +35,7 @@ export class MatchView extends View {
     if (!this.controller) return;
 
     this.swapSeen = this.swapKey();
+    this.setsDone = this.finishedSets();
     this.own(this.controller.on('change', () => this.#announceSwap()))
       .own(this.controller.on('error', (message) => Toast.error(message)))
       .own(this.selection.on('change', () => this.refresh()))
@@ -81,6 +82,11 @@ export class MatchView extends View {
     return set?.swapped ? set.number : null;
   }
 
+  /** How many sets have been won so far. */
+  finishedSets() {
+    return this.match.state.sets.filter((set) => set.winner).length;
+  }
+
   /** Tell the user at the moment the teams must change sides (8 points in a deciding set), then redraw. */
   #announceSwap() {
     const key = this.swapKey();
@@ -89,7 +95,11 @@ export class MatchView extends View {
       Toast.show(`Change sides: ${this.match.team(state.leftSide).name} now on the left`);
     }
     this.swapSeen = key;
+    const done = this.finishedSets();
+    const justFinished = done > this.setsDone ? this.match.state.sets.filter((set) => set.winner).at(-1) : null;
+    this.setsDone = done;
     this.refresh();
+    if (justFinished) SetRecapDialog.open(this.match, justFinished.number);
   }
 
   get match() {
@@ -171,6 +181,14 @@ export class MatchView extends View {
     );
   }
 
+  /** Reopens the recap of the latest finished set. */
+  #recapButton() {
+    const last = this.match.state.sets.filter((set) => set.winner).at(-1);
+    return last
+      ? h('button', { class: 'btn btn-sm', onClick: () => SetRecapDialog.open(this.match, last.number) }, `Set ${last.number} recap`)
+      : null;
+  }
+
   /** Banner for "between sets" and "finished". Null while a set is live. */
   #flow() {
     const { state } = this.match;
@@ -183,6 +201,7 @@ export class MatchView extends View {
         h('span', { class: 'text-xs upper text-muted' }, 'Match over'),
         h('span', { class: 'text-xl bold text-side' }, `${winner} win`),
         h('span', { class: 'text-lg tabular' }, `${state.setsWon.home}–${state.setsWon.away}`),
+        this.#recapButton(),
         h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last action'),
       );
     }
@@ -206,6 +225,7 @@ export class MatchView extends View {
       { class: 'card flex col gap-3 items-center text-center' },
       h('span', { class: 'text-sm text-muted' }, heading),
       h('span', { class: 'bold' }, todo),
+      this.#recapButton(),
       h(
         'button',
         { class: 'btn btn-primary btn-lg w-full', onClick: () => this.#openPhase() },

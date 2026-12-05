@@ -1,6 +1,21 @@
 export const SIDES = Object.freeze(['home', 'away']);
 export const otherSide = (side) => (side === 'home' ? 'away' : 'home');
 
+/**
+ * How a point was won, named from the winner's side. Only the coach records this; the scorer
+ * records that a team won the rally and nothing more. attack, ace and block can credit a
+ * player of the winning team; `error` (the other team gave the point away) can name the
+ * player of the losing team who made the error.
+ */
+export const REASONS = Object.freeze({
+  attack: 'Attack',
+  ace: 'Ace',
+  block: 'Block',
+  error: 'Error by the other team',
+  other: 'Point',
+});
+export const CREDITED_REASONS = new Set(['attack', 'ace', 'block']);
+
 /** Playing positions a coach gives each player of a team. */
 export const POSITIONS = Object.freeze({
   S: 'Setter',

@@ -7,11 +7,12 @@ import { SIDES } from '../models/constants.js';
 import { DomainError } from '../models/errors.js';
 import { Team } from '../models/Team.js';
 import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
+import { MatchRosterEditor } from '../components/MatchRosterEditor.js';
 import { TeamRosterEditor } from '../components/TeamRosterEditor.js';
 import { attempt, field, formShell, rulesetPicker } from './formKit.js';
 
 /**
- * New match. The scorer types both rosters (shirt number, then name). The coach has no
+ * New match. The scorer enters both rosters: shirt number, name, libero and captain. The coach has no
  * profile, so any team in their library is theirs: they pick one of their teams or create a
  * new one (saved to their teams), set the roster with positions and a captain, and the
  * opponent is just a name.
@@ -26,20 +27,26 @@ export class NewMatchView extends View {
   }
 
   #scorerForm() {
-    const defaultRoster = Team.withDefaultRoster('x').rosterText;
     const fields = {};
     const rules = rulesetPicker(this.ctx.rulesets, this.role);
     const details = new MatchDetailsFields();
     const block = (side) => {
-      const name = h('input', { class: 'input', value: side === 'home' ? 'Home' : 'Away', required: true });
-      const roster = h('textarea', { class: 'textarea', value: defaultRoster });
+      const sideName = side === 'home' ? 'Home team' : 'Away team';
+      const legend = h('legend', { class: 'text-sm bold text-side px-2' }, sideName);
+      const name = h('input', {
+        class: 'input',
+        placeholder: 'Team name',
+        required: true,
+        onInput: () => (legend.textContent = name.value.trim() || sideName), // the team's own name, once it has one
+      });
+      const roster = new MatchRosterEditor();
       fields[side] = { name, roster };
       return h(
         'fieldset',
         { class: `side-${side} border rounded p-3 flex col gap-3` },
-        h('legend', { class: 'text-sm bold text-side px-2' }, side === 'home' ? 'Home team' : 'Away team'),
+        legend,
         field('Name', name),
-        field('Roster for this match', roster, 'One per line: shirt number, then name. The first six start.'),
+        roster.render(),
       );
     };
     const submit = (event) => {
@@ -47,8 +54,8 @@ export class NewMatchView extends View {
       this.#start(event, () =>
         Match.create({
           config: rules.selected().toConfig(),
-          home: Team.fromRoster(fields.home.name.value, fields.home.roster.value),
-          away: Team.fromRoster(fields.away.name.value, fields.away.roster.value),
+          home: this.#scorerTeam(fields.home),
+          away: this.#scorerTeam(fields.away),
           details: details.read(),
           role: this.role.id,
         }),
@@ -67,6 +74,17 @@ export class NewMatchView extends View {
     );
   }
 
+  /** The scorer's team: shirt number, name, libero, captain. */
+  #scorerTeam({ name, roster }) {
+    if (!name.value.trim()) throw new DomainError('Give both teams a name');
+    const entries = roster.entries();
+    Team.checkRoster(entries);
+    Team.checkMatchRoster(entries);
+    const players = entries.map((e) => new Player({ number: e.number, name: e.name, position: e.position }));
+    const captainIndex = entries.findIndex((e) => e.captain);
+    return new Team({ name: name.value, players, captainId: players[captainIndex].id });
+  }
+
   #coachForm() {
     const rules = rulesetPicker(this.ctx.rulesets, this.role);
     const details = new MatchDetailsFields();
@@ -76,7 +94,7 @@ export class NewMatchView extends View {
 
     const block = (side) => {
       const sideName = side === 'home' ? 'Home' : 'Away';
-      const name = h('input', { class: 'input', value: sideName, required: true });
+      const name = h('input', { class: 'input', placeholder: 'Team name', required: true, onInput: () => showOwn() });
       const editor = new TeamRosterEditor(null, this.ctx.players);
       const state = { name, editor, picked: null };
       const pick = library.length
@@ -91,6 +109,7 @@ export class NewMatchView extends View {
                   state.picked = library.find((t) => t.id === e.target.value) ?? null;
                   if (state.picked) name.value = state.picked.name;
                   editor.setTeam(state.picked);
+                  showOwn();
                 },
               },
               h('option', { value: '' }, '＋ Create a new team'),
@@ -116,9 +135,10 @@ export class NewMatchView extends View {
     /** Only our side shows a roster; the opponent is a name. */
     const showOwn = () => {
       for (const side of SIDES) {
-        const { own, legend, sideName } = sides[side];
+        const { own, legend, sideName, name } = sides[side];
         own.forEach((node) => (node.hidden = side !== mine));
-        legend.textContent = `${sideName} team · ${side === mine ? 'your team' : 'opponent'}`;
+        // The team's own name once it has one; "Home team" / "Away team" until then.
+        legend.textContent = `${name.value.trim() || `${sideName} team`} · ${side === mine ? 'your team' : 'opponent'}`;
       }
     };
 
@@ -127,7 +147,9 @@ export class NewMatchView extends View {
       this.#start(event, () => {
         const ours = this.#ourTeam(sides[mine]);
         const opponentSide = SIDES.find((s) => s !== mine);
-        const opponent = Team.withDefaultRoster(sides[opponentSide].name.value.trim() || 'Opponent');
+        const opponentName = sides[opponentSide].name.value.trim();
+        if (!opponentName) throw new DomainError('Give the opponent a name');
+        const opponent = Team.withDefaultRoster(opponentName);
         const created = Match.create({
           config: rules.selected().toConfig(),
           home: mine === 'home' ? ours : opponent,

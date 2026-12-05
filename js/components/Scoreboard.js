@@ -87,20 +87,41 @@ export class Scoreboard extends Component {
         ),
         this.#team(right),
       ),
-      state.sets.length > 1 ? this.#history() : null,
+      state.sets.some((set) => set.winner) ? this.#history() : null,
     );
   }
 
+  /** Finished sets, one row each, with a column per team under its own name. */
   #history() {
-    const [left, right] = this.sides;
+    const { match } = this;
+    const finished = this.state.sets.filter((s) => s.winner);
     return h(
-      'div',
-      { class: 'flex gap-3 justify-center wrap text-sm text-muted tabular' },
-      this.state.sets
-        .filter((s) => s.winner)
-        .map((s) =>
-          h('span', { class: `side-${s.winner} text-side` }, `${s.score[left]}–${s.score[right]}`),
+      'table',
+      { class: 'table text-sm tabular', 'aria-label': 'Set scores' },
+      h(
+        'thead',
+        {},
+        h(
+          'tr',
+          {},
+          h('th', {}, 'Set'),
+          this.sides.map((side) => h('th', { class: `side-${side} text-side truncate` }, match.team(side).name)),
         ),
+      ),
+      h(
+        'tbody',
+        {},
+        finished.map((set) =>
+          h(
+            'tr',
+            {},
+            h('td', {}, String(set.number)),
+            this.sides.map((side) =>
+              h('td', { class: cx(set.winner === side && 'bold') }, String(set.score[side])),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

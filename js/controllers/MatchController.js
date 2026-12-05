@@ -16,8 +16,9 @@ export class MatchController extends EventEmitter {
     return this.match.state;
   }
 
-  score(side) {
-    return this.#commit(() => this.match.record('point', { side }));
+  /** A team wins the rally. The coach also says how (`reason`) and who did it (`playerId`); the scorer never does. */
+  score(side, reason = 'other', playerId = null) {
+    return this.#commit(() => this.match.record('point', { side, ...(reason === 'other' ? {} : { reason, ...(playerId ? { playerId } : {}) }) }));
   }
 
   timeout(side) {
