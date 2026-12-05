@@ -1,4 +1,5 @@
 import { h } from '../core/dom.js';
+import { clockTime } from '../core/time.js';
 import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
 import { GRADES, SIDES, SKILLS, otherSide } from '../models/constants.js';
 import { Team } from '../models/Team.js';
@@ -217,7 +218,9 @@ export class SetRecapDialog {
           h('span', { class: 'text-xs upper text-muted' }, 'Set won by'),
           h('span', { class: 'text-xl bold text-side' }, names[recap.winner]),
           h('span', { class: 'text-xl bold tabular' }, `${recap.score.home}–${recap.score.away}`),
-          minutes != null ? h('span', { class: 'text-sm text-muted' }, `${minutes} min`) : null,
+          minutes != null
+            ? h('span', { class: 'text-sm text-muted' }, `${clockTime(recap.startedAt)} – ${clockTime(recap.endedAt)} · ${minutes} min`)
+            : null,
         ),
         h(
           'div',

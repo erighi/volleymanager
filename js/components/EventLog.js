@@ -1,5 +1,6 @@
 import { Component } from '../core/Component.js';
 import { cx, h } from '../core/dom.js';
+import { clockTime } from '../core/time.js';
 
 /** Newest-first play-by-play. */
 export class EventLog extends Component {
@@ -25,7 +26,7 @@ export class EventLog extends Component {
                   isEnd && 'is-set-end px-2 rounded-sm',
                 ),
               },
-              h('span', { class: 'text-muted text-xs shrink-0' }, entry.set ? `S${entry.set}` : ''),
+              h('span', { class: 'text-muted text-xs shrink-0 tabular' }, [entry.set ? `S${entry.set}` : '', clockTime(entry.t)].filter(Boolean).join(' · ')),
               h('span', { class: cx('grow', entry.side && entry.type === 'point' && 'text-side') }, entry.text),
               h('span', { class: 'tabular bold shrink-0' }, entry.score),
             );

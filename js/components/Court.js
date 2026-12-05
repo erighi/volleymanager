@@ -29,14 +29,17 @@ export class Court extends Component {
       const originalId = set.replacing?.[side]?.[player.id];
       const original = originalId ? team.player(originalId) : null;
 
+      const isCaptain = team.captainId === player.id;
+      const numberClass = cx('text-xl', 'bold', 'tabular', isCaptain && 'num-captain');
+
       const body = [
         h('span', { class: 'slot-pos' }, String(position)),
-        h('span', { class: 'text-xl bold tabular' }, String(player.number)),
+        h('span', { class: numberClass, title: isCaptain ? 'Captain' : null }, String(player.number)),
         player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null,
         badgeText ? h('span', { class: 'text-xs text-side bold' }, badgeText) : null,
         original ? h('span', { class: 'slot-replaced', title: `Replaced #${original.number}` }, String(original.number)) : null,
         state.isLocked(side, player.id) ? h('span', { class: 'slot-lock', role: 'img', 'aria-label': 'Already swapped this set', title: 'Already swapped this set' }, '🔒') : null,
-        team.marks(player) ? h('span', { class: 'slot-marks', title: 'L libero, C captain' }, team.marks(player)) : null,
+        player.position === 'L' ? h('span', { class: 'slot-marks', title: 'Libero' }, 'L') : null,
       ];
       const isSubbing = subbing.has(player.id);
       const className = cx(

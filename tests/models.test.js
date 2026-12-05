@@ -174,6 +174,25 @@ test('a finished set has a recap: runs, leads, lead changes and what was used', 
   assert.equal(recap.leadChanges, 1);
   assert.deepEqual(recap.timeouts, { home: 1, away: 0 });
   assert.equal(match.state.setRecap(9), null);
+  // the set ends at the last point, and that moment is recorded
+  const last = match.events.at(-1);
+  assert.equal(recap.endedAt, last.t);
+  assert.ok(recap.startedAt <= recap.endedAt);
+  assert.equal(match.state.log.at(-1).t, last.t);
+});
+
+test('a saved match that breaks a later rule still loads: stored events are replayed, not re-judged', () => {
+  const match = newMatch();
+  const [starter] = match.state.current.lineups.home;
+  const [b1, b2] = match.state.benchOf('home');
+  match.record('sub', { side: 'home', outId: starter, inId: b1.id });
+  // an older version allowed this second substitution; today it breaks the pairing rule
+  const saved = match.toJSON();
+  saved.events.push({ id: 'old-1', t: Date.now(), type: 'sub', side: 'home', outId: b1.id, inId: b2.id });
+  const reloaded = Match.fromJSON(saved);
+  assert.doesNotThrow(() => reloaded.state);
+  assert.doesNotThrow(() => reloaded.summary());
+  assert.equal(reloaded.state.skipped.length, 1);
 });
 
 test('rejected events leave state and event list untouched', () => {

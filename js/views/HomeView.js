@@ -57,14 +57,42 @@ export class HomeView extends View {
           'div',
           { class: 'flex gap-4 text-xs bold text-side' },
           h('a', { href: '#/' }, 'Switch view'),
-          role.canManageTeams && h('a', { href: role.href('teams') }, 'Teams'),
-          role.canManageTeams && h('a', { href: role.href('players') }, 'Players'),
           h('a', { href: role.href('settings') }, 'Settings'),
         ),
       ),
+      this.#manage(matches, tournaments),
       this.#actions(),
-      this.#section('Matches', matches.map((m) => this.#matchCard(m)), 'No matches yet.'),
-      this.#section('Tournaments', tournaments.map((t) => this.#tournamentCard(t)), 'No tournaments yet.'),
+      this.#section('Matches', matches.map((m) => this.#matchCard(m)), 'No matches yet.', 'matches'),
+      this.#section('Tournaments', tournaments.map((t) => this.#tournamentCard(t)), 'No tournaments yet.', 'tournaments'),
+    );
+  }
+
+  /** The coach's manage menu: players, teams, matches and tournaments, each with a count. */
+  #manage(matches, tournaments) {
+    if (!this.role.canManageTeams) return null;
+    const jump = (id) => (event) => {
+      event.preventDefault();
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    const tile = (label, count, attrs) =>
+      h(
+        'a',
+        { class: 'card flex col gap-1', ...attrs },
+        h('span', { class: 'bold' }, label),
+        h('span', { class: 'text-sm text-muted tabular' }, String(count)),
+      );
+    return h(
+      'nav',
+      { class: 'flex col gap-3', 'aria-label': 'Manage' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'Manage'),
+      h(
+        'div',
+        { class: 'grid cols-2 gap-3' },
+        tile('Players', this.ctx.players.all().length, { href: this.role.href('players') }),
+        tile('Teams', this.ctx.teams.all().length, { href: this.role.href('teams') }),
+        tile('Matches', matches.length, { href: '#matches', onClick: jump('matches') }),
+        tile('Tournaments', tournaments.length, { href: '#tournaments', onClick: jump('tournaments') }),
+      ),
     );
   }
 
@@ -78,10 +106,10 @@ export class HomeView extends View {
     return actions.length ? h('div', { class: 'grid cols-2 gap-3' }, ...actions) : null;
   }
 
-  #section(title, cards, empty) {
+  #section(title, cards, empty, id) {
     return h(
       'section',
-      { class: 'flex col gap-3' },
+      { class: 'flex col gap-3', id },
       h('h2', { class: 'text-sm upper text-muted bold' }, title),
       cards.length ? cards : h('p', { class: 'text-sm text-muted' }, empty),
     );
