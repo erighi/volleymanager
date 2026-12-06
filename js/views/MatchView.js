@@ -69,6 +69,11 @@ export class MatchView extends View {
   courtFooter() {
     return null;
   }
+  /** Whether the breadcrumbs carry a Scoresheet link (the scorer's official sheet). */
+  get hasScoresheet() {
+    const { scoresheet } = this.role;
+    return scoresheet === 'always' || (scoresheet === 'finished' && this.match.state.status === 'finished');
+  }
   /** The teams whose starting lineup is asked for (default: both). */
   lineupSides() {
     return SIDES;
@@ -163,7 +168,9 @@ export class MatchView extends View {
         h('span', { class: 'grow truncate bold text-sm' }, this.match.title),
         h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
       ),
-      new Breadcrumbs(this.match, (item) => PhaseReviewDialog.open(this.match, item, { sides: this.lineupSides() })).render(),
+      new Breadcrumbs(this.match, (item) => PhaseReviewDialog.open(this.match, item, { sides: this.lineupSides() }), {
+        sheetHref: this.hasScoresheet ? role.href('match', this.match.id, 'scoresheet') : null,
+      }).render(),
     );
   }
 

@@ -1,5 +1,5 @@
 import { h } from '../core/dom.js';
-import { ScorerSubPicker } from '../ui/dialogs.js';
+import { SubstitutionDialog } from '../ui/dialogs.js';
 import { MatchView } from './MatchView.js';
 
 /**
@@ -25,6 +25,11 @@ export class ScorerView extends MatchView {
     return side === this.match.state.leftSide ? 'Left court' : 'Right court';
   }
 
+  /** Tap a player on court to substitute them: the same gesture as the coach's. */
+  onCourtSelect() {
+    return (side, playerId) => SubstitutionDialog.open(this.controller, side, playerId);
+  }
+
   controls() {
     const { state } = this.match;
     return h(
@@ -46,23 +51,11 @@ export class ScorerView extends MatchView {
               },
               `+1 ${this.match.team(side).name}`,
             ),
-            h(
-              'div',
-              { class: 'flex gap-2' },
-              this.timeoutButton(side, 'btn-sm grow'),
-              h(
-                'button',
-                {
-                  class: 'btn btn-sm',
-                  disabled: !state.isLive,
-                  onClick: () => ScorerSubPicker.open(this.controller, side),
-                },
-                'Sub',
-              ),
-            ),
+            this.timeoutButton(side, 'btn-sm'),
           ),
         ),
       ),
+      h('p', { class: 'text-xs text-muted text-center' }, 'To substitute, tap a player on the Court tab.'),
       this.#manualControls(),
       h(
         'button',

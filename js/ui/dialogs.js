@@ -1,7 +1,7 @@
 import { cx, h } from '../core/dom.js';
 import { clockTime } from '../core/time.js';
 import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
-import { FORMATIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
+import { COURT_LAYOUT, FORMATIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
 import { Team } from '../models/Team.js';
 import { DomainError } from '../models/errors.js';
 import { Modal } from './Modal.js';
@@ -40,7 +40,7 @@ export class SubstitutionDialog {
                 ),
               ),
             )
-          : h('p', {}, 'Nobody available to come on.'),
+          : h('p', {}, state.isLocked(side, outId) ? `${out.label} has already been swapped this set.` : 'Nobody available to come on.'),
       ),
     );
   }
@@ -211,12 +211,18 @@ export class FormationDialog {
 }
 
 export class LineupDialog {
-  /** `sides` are the teams whose lineup is asked for. The others keep the default (or last set's) lineup. */
+  /**
+   * `sides` are the teams whose lineup is asked for. The others keep the default (or last set's) lineup.
+   * Each team is a small court with the six positions where they stand: tap a position, then tap a
+   * player from the bench to put them there, or tap a second position to swap the two.
+   */
   static open(controller, { sides = SIDES, withFormation = false } = {}) {
     const { match, state } = controller;
     const previous = state.current;
-    const selects = { home: [], away: [] };
+    const chosen = { home: [], away: [] }; // the six player ids per side, position 1 first
+    const redraw = {}; // side -> () => void
     const startingFor = (side) => (previous ? previous.startLineups[side] : match.team(side).defaultLineup());
+    const firstServer = state.toss?.serving ?? (previous ? otherSide(previous.firstServer) : null);
 
     const formations = { ...state.formation };
 
@@ -229,9 +235,8 @@ export class LineupDialog {
           note.textContent = 'Choose 5-1, 4-2 or 6-2 to get a suggested lineup.';
           return;
         }
-        result.lineup.forEach((id, i) => {
-          selects[side][i].value = id;
-        });
+        chosen[side].splice(0, 6, ...result.lineup);
+        redraw[side]();
         const roles = LINEUP_PATTERNS[formations[side]].map((role, i) => `${i + 1} ${role}`).join(' · ');
         note.textContent = [`Suggested for ${FORMATIONS[formations[side]]} from your players' positions (${roles}).`, ...result.notes].join(' ');
       };
@@ -248,34 +253,92 @@ export class LineupDialog {
         note,
       );
     };
+
     const sideForm = (side) => {
       const team = match.team(side);
-      const starting = startingFor(side);
+      chosen[side] = [...startingFor(side)];
+      const lineup = chosen[side];
+      let picked = null; // the position (index) waiting for a player
+      const court = h('div', { class: 'court', 'aria-label': `${team.name} lineup` });
+      const bench = h('div', { class: 'grid cols-4 gap-2', 'aria-label': `${team.name} bench` });
+      const hint = h('p', { class: 'text-xs text-muted' });
+
+      const draw = () => {
+        court.replaceChildren(
+          ...COURT_LAYOUT.map((position) => {
+            const index = position - 1;
+            const player = team.player(lineup[index]);
+            const isCaptain = team.captainId === player.id;
+            const selected = picked === index;
+            const isServer = position === 1 && side === firstServer;
+            return h(
+              'button',
+              {
+                type: 'button',
+                class: cx('slot', selected && 'is-selected', isServer && 'is-server'),
+                'aria-pressed': selected ? 'true' : 'false',
+                'aria-label': `${team.name} position ${position}: ${player.label}`,
+                onClick: () => {
+                  if (picked === null) picked = index;
+                  else if (picked === index) picked = null;
+                  else {
+                    [lineup[picked], lineup[index]] = [lineup[index], lineup[picked]];
+                    picked = null;
+                  }
+                  draw();
+                },
+              },
+              h('span', { class: 'slot-pos' }, String(position)),
+              h('span', { class: cx('text-xl', 'bold', 'tabular', isCaptain && 'num-captain') }, String(player.number)),
+              player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null,
+              team.marks(player) ? h('span', { class: 'text-xs text-side bold' }, team.marks(player)) : null,
+            );
+          }),
+        );
+        const inLineup = new Set(lineup);
+        const available = team.players.filter((p) => p.position !== 'L' && !inLineup.has(p.id)); // a libero never starts a set
+        bench.replaceChildren(
+          ...available.map((p) =>
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'btn flex col',
+                'aria-label': `Bench ${p.label}`,
+                onClick: () => {
+                  if (picked === null) {
+                    hint.textContent = 'Tap a position on the court first, then the player to put there.';
+                    return;
+                  }
+                  lineup[picked] = p.id;
+                  picked = null;
+                  draw();
+                },
+              },
+              h('span', { class: 'text-lg bold' }, String(p.number)),
+              p.name ? h('span', { class: 'text-xs truncate w-full' }, p.name) : null,
+              team.marks(p) ? h('span', { class: 'text-xs text-side bold' }, team.marks(p)) : null,
+            ),
+          ),
+        );
+        bench.hidden = !available.length;
+        hint.textContent = picked === null ? 'Tap a position, then a bench player to put there, or another position to swap.' : `Position ${picked + 1} selected: tap a bench player or another position.`;
+      };
+      redraw[side] = draw;
+      draw();
+
       return h(
         'fieldset',
-        { class: `side-${side} border rounded p-3 flex col gap-2` },
+        { class: `side-${side} border rounded p-3 flex col gap-3` },
         h('legend', { class: 'text-sm bold text-side px-2' }, team.name),
         withFormation ? formationBlock(side, team) : null,
-        ...starting.map((playerId, index) => {
-          const select = h(
-            'select',
-            { class: 'select', 'aria-label': `${team.name} position ${index + 1}` },
-            team.players
-              .filter((p) => p.position !== 'L') // a libero never starts a set
-              .map((p) => h('option', { value: p.id, selected: p.id === playerId }, [p.label, team.marks(p)].filter(Boolean).join(' · '))),
-          );
-          selects[side].push(select);
-          return h(
-            'label',
-            { class: 'flex items-center gap-3' },
-            h('span', { class: 'text-sm text-muted shrink-0 w-16' }, `Pos ${index + 1}`),
-            select,
-          );
-        }),
+        court,
+        h('span', { class: 'text-xs text-muted upper bold' }, 'Bench'),
+        bench,
+        hint,
       );
     };
 
-    const firstServer = state.toss?.serving ?? (previous ? otherSide(previous.firstServer) : null);
     const sidesText = state.leftSide ? `${match.team(state.leftSide).name} start on the left.` : '';
 
     return Modal.open(`Lineup · set ${state.nextSetNumber}`, (close) =>
@@ -285,9 +348,7 @@ export class LineupDialog {
           class: 'flex col gap-3',
           onSubmit: (event) => {
             event.preventDefault();
-            const lineups = Object.fromEntries(
-              SIDES.map((side) => [side, sides.includes(side) ? selects[side].map((s) => s.value) : startingFor(side)]),
-            );
+            const lineups = Object.fromEntries(SIDES.map((side) => [side, sides.includes(side) ? [...chosen[side]] : startingFor(side)]));
             // Formations first, so the log reads in order; only the ones that changed.
             for (const side of withFormation ? sides : []) {
               if (formations[side] !== state.formation[side] && !controller.setFormation(side, formations[side])) return;
@@ -298,7 +359,7 @@ export class LineupDialog {
         firstServer
           ? h('p', { class: 'text-sm bold' }, `${match.team(firstServer).name} serve first. ${sidesText}`)
           : null,
-        h('p', { class: 'text-xs text-muted' }, 'Position 1 is the server. Order runs 1 to 6 in rotation order.'),
+        h('p', { class: 'text-xs text-muted' }, 'The court is laid out as on the floor: front row 4-3-2, back row 5-6-1. Position 1 is the server; the order runs 1 to 6 in rotation.'),
         ...sides.map(sideForm),
         h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Confirm lineup'),
       ),
@@ -584,38 +645,6 @@ export class NoteDialog {
         h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'About'), about),
         input,
         h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save note'),
-      ),
-    );
-  }
-}
-
-/** Scorer: pick who comes off, then hand over to the bench picker. */
-export class ScorerSubPicker {
-  static open(controller, side) {
-    const team = controller.match.team(side);
-    const onCourt = controller.state.current.lineups[side].map((id) => team.player(id));
-    return Modal.open(`${team.name}: who comes off?`, (close) =>
-      h(
-        'div',
-        { class: `side-${side} grid cols-3 gap-2` },
-        onCourt.map((p) =>
-          h(
-            'button',
-            {
-              class: 'btn btn-side flex col',
-              disabled: controller.state.isLocked(side, p.id),
-              title: controller.state.isLocked(side, p.id) ? 'Already swapped this set' : null,
-              onClick: () => {
-                close();
-                SubstitutionDialog.open(controller, side, p.id);
-              },
-            },
-            h('span', { class: 'text-lg bold' }, String(p.number)),
-            team.marks(p) ? h('span', { class: 'text-xs text-side bold' }, team.marks(p)) : null,
-            p.name ? h('span', { class: 'text-xs truncate' }, p.name) : null,
-            controller.state.isLocked(side, p.id) ? h('span', { class: 'slot-lock', 'aria-hidden': 'true' }, '🔒') : null,
-          ),
-        ),
       ),
     );
   }

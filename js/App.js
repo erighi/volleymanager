@@ -25,6 +25,7 @@ import { ScorerHomeView } from './views/ScorerHomeView.js';
 import { ScorerView } from './views/ScorerView.js';
 import { SpectatorHomeView } from './views/SpectatorHomeView.js';
 import { SpectatorMatchView } from './views/SpectatorMatchView.js';
+import { ScoreSheetView } from './views/ScoreSheetView.js';
 import { SettingsView } from './views/SettingsView.js';
 import { TeamFormView } from './views/TeamFormView.js';
 import { TeamsView } from './views/TeamsView.js';
@@ -111,6 +112,8 @@ export class App {
         .add(role.path('settings'), SettingsView, { role })
         .add(role.path('settings', 'ruleset', 'new'), RulesetFormView, { role }) // before :id
         .add(role.path('settings', 'ruleset', ':id'), RulesetFormView, { role });
+
+      if (role.scoresheet) this.router.add(role.path('match', ':id', 'scoresheet'), ScoreSheetView, { role });
 
       // The player and team libraries belong to the roles that manage teams.
       if (role.canManageTeams) {

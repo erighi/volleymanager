@@ -5,7 +5,7 @@
  * registered for them in App.js.
  */
 export class Role {
-  constructor({ id, label, icon, tagline, summary, canManageTeams = false, placeholder = false, follows = null }) {
+  constructor({ id, label, icon, tagline, summary, canManageTeams = false, placeholder = false, follows = null, scoresheet = false }) {
     this.id = id;
     this.label = label;
     this.icon = icon;
@@ -13,6 +13,7 @@ export class Role {
     this.summary = summary; // what the role is for, shown on the picker
     this.canManageTeams = canManageTeams; // owns the team library (create, edit, delete)
     this.placeholder = placeholder; // announced on the picker, not built yet
+    this.scoresheet = scoresheet; // the official scoresheet (landscape, printable): 'always', 'finished' (once the match is over) or false
     this.follows = follows; // a read-only role: shows another role's record and changes nothing
   }
 
@@ -33,6 +34,7 @@ export const SCORER = new Role({
   icon: '📋',
   tagline: 'Record the official match events as they happen.',
   summary: 'Courtside. Enter points, timeouts and substitutions for the match roster. Keeps the official record.',
+  scoresheet: 'always',
 });
 
 export const COACH = new Role({
@@ -42,6 +44,7 @@ export const COACH = new Role({
   tagline: 'Manage your players and teams, scout and run your sets from the bench.',
   summary: 'From the bench. The only view that keeps track of players and teams: scout, plan lineups and substitutions.',
   canManageTeams: true,
+  scoresheet: 'finished', // reads the scorer's official record, once the match is over
 });
 
 /** Watches the scorer's official record, read-only. Today it reads the scorer's record on this device; live sync will feed the same record. */
