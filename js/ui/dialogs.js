@@ -1,7 +1,7 @@
-import { h } from '../core/dom.js';
+import { cx, h } from '../core/dom.js';
 import { clockTime } from '../core/time.js';
 import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
-import { GRADES, SIDES, SKILLS, otherSide } from '../models/constants.js';
+import { FORMATIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
 import { Team } from '../models/Team.js';
 import { DomainError } from '../models/errors.js';
 import { Modal } from './Modal.js';
@@ -167,26 +167,102 @@ export class TossDialog {
 }
 
 /** The lineup phase: who starts where in the coming set (the set starts at the first whistle). The first server comes from the toss or alternates. */
+/** A row of buttons for the team's formation (5-1, 4-2, 6-2, None). `onPick` gets the chosen key. */
+export function formationChoices(current, onPick) {
+  const root = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Formation' });
+  const paint = (value) =>
+    root.replaceChildren(
+      ...Object.entries(FORMATIONS).map(([key, text]) =>
+        h(
+          'button',
+          {
+            class: 'seg-item',
+            type: 'button',
+            role: 'radio',
+            'aria-checked': key === value ? 'true' : 'false',
+            onClick: () => {
+              paint(key);
+              onPick(key);
+            },
+          },
+          text,
+        ),
+      ),
+    );
+  paint(current);
+  return root;
+}
+
+/** Change the formation of a team while the match runs. */
+export class FormationDialog {
+  static open(controller, side) {
+    const { match, state } = controller;
+    return Modal.open(`${match.team(side).name}: formation`, (close) =>
+      h(
+        'div',
+        { class: 'flex col gap-3' },
+        h('p', { class: 'text-sm text-muted' }, 'The system of play your team is using now.'),
+        formationChoices(state.formation[side], (key) => {
+          if (controller.setFormation(side, key)) close();
+        }),
+      ),
+    );
+  }
+}
+
 export class LineupDialog {
-  static open(controller) {
+  /** `sides` are the teams whose lineup is asked for. The others keep the default (or last set's) lineup. */
+  static open(controller, { sides = SIDES, withFormation = false } = {}) {
     const { match, state } = controller;
     const previous = state.current;
     const selects = { home: [], away: [] };
+    const startingFor = (side) => (previous ? previous.startLineups[side] : match.team(side).defaultLineup());
 
+    const formations = { ...state.formation };
+
+    /** Formation buttons plus a lineup suggestion from the players' positions. */
+    const formationBlock = (side, team) => {
+      const note = h('p', { class: 'text-xs text-muted' });
+      const suggest = () => {
+        const result = team.suggestLineup(formations[side]);
+        if (!result) {
+          note.textContent = 'Choose 5-1, 4-2 or 6-2 to get a suggested lineup.';
+          return;
+        }
+        result.lineup.forEach((id, i) => {
+          selects[side][i].value = id;
+        });
+        const roles = LINEUP_PATTERNS[formations[side]].map((role, i) => `${i + 1} ${role}`).join(' · ');
+        note.textContent = [`Suggested for ${FORMATIONS[formations[side]]} from your players' positions (${roles}).`, ...result.notes].join(' ');
+      };
+      return h(
+        'div',
+        { class: 'flex col gap-1' },
+        h('span', { class: 'text-sm text-muted' }, 'Formation'),
+        formationChoices(formations[side], (key) => {
+          formations[side] = key;
+          if (key !== 'none') suggest();
+          else note.textContent = '';
+        }),
+        h('button', { class: 'btn btn-sm', type: 'button', onClick: suggest }, 'Suggest lineup'),
+        note,
+      );
+    };
     const sideForm = (side) => {
       const team = match.team(side);
-      const starting = previous ? previous.startLineups[side] : team.defaultLineup();
+      const starting = startingFor(side);
       return h(
         'fieldset',
         { class: `side-${side} border rounded p-3 flex col gap-2` },
         h('legend', { class: 'text-sm bold text-side px-2' }, team.name),
+        withFormation ? formationBlock(side, team) : null,
         ...starting.map((playerId, index) => {
           const select = h(
             'select',
             { class: 'select', 'aria-label': `${team.name} position ${index + 1}` },
-            team.players.map((p) =>
-              h('option', { value: p.id, selected: p.id === playerId }, [p.label, team.marks(p)].filter(Boolean).join(' · ')),
-            ),
+            team.players
+              .filter((p) => p.position !== 'L') // a libero never starts a set
+              .map((p) => h('option', { value: p.id, selected: p.id === playerId }, [p.label, team.marks(p)].filter(Boolean).join(' · '))),
           );
           selects[side].push(select);
           return h(
@@ -210,8 +286,12 @@ export class LineupDialog {
           onSubmit: (event) => {
             event.preventDefault();
             const lineups = Object.fromEntries(
-              SIDES.map((side) => [side, selects[side].map((s) => s.value)]),
+              SIDES.map((side) => [side, sides.includes(side) ? selects[side].map((s) => s.value) : startingFor(side)]),
             );
+            // Formations first, so the log reads in order; only the ones that changed.
+            for (const side of withFormation ? sides : []) {
+              if (formations[side] !== state.formation[side] && !controller.setFormation(side, formations[side])) return;
+            }
             if (controller.lineup(lineups)) close();
           },
         },
@@ -219,15 +299,13 @@ export class LineupDialog {
           ? h('p', { class: 'text-sm bold' }, `${match.team(firstServer).name} serve first. ${sidesText}`)
           : null,
         h('p', { class: 'text-xs text-muted' }, 'Position 1 is the server. Order runs 1 to 6 in rotation order.'),
-        sideForm('home'),
-        sideForm('away'),
+        ...sides.map(sideForm),
         h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Confirm lineup'),
       ),
     );
   }
 }
 
-/** Date, venue and referee of a match. Shared info: both roles can fix it. */
 export class SetRecapDialog {
   static open(match, number) {
     const recap = match.state.setRecap(number);
@@ -277,6 +355,179 @@ export class SetRecapDialog {
   }
 }
 
+/**
+ * A read-only look at one finished phase of the match (tapped in the breadcrumbs): the toss,
+ * a lineup, the first whistle, a whole set or the end. Nothing here can be changed.
+ * `sides` are the teams shown (the coach sees only their own lineup).
+ */
+export class PhaseReviewDialog {
+  static open(match, item, { sides = SIDES } = {}) {
+    const { state } = match;
+    const name = (side) => match.team(side).name;
+    const set = state.sets.find((x) => x.number === item.set);
+    const line = (label, value) =>
+      h(
+        'div',
+        { class: 'flex items-center justify-between gap-3 py-1 border-b' },
+        h('span', { class: 'text-sm text-muted' }, label),
+        h('span', { class: 'text-sm bold text-right' }, value),
+      );
+    const logRows = (entries) =>
+      h(
+        'div',
+        { class: 'flex col', 'aria-label': 'Log' },
+        entries.map((entry) =>
+          h(
+            'div',
+            { class: cx('flex justify-between items-center gap-3 py-1 text-sm', entry.side && `side-${entry.side}`) },
+            h('span', { class: 'text-muted text-xs shrink-0 tabular' }, clockTime(entry.t)),
+            h('span', { class: cx('grow', entry.side && entry.type === 'point' && 'text-side') }, entry.text),
+            h('span', { class: 'tabular bold shrink-0' }, entry.score),
+          ),
+        ),
+      );
+
+    const body = () => {
+      switch (item.kind) {
+        case 'toss': {
+          const toss = state.tosses.find((t) => t.set === item.set);
+          const entry = state.log.find((e) => e.type === 'toss' && e.text.startsWith(`Toss: ${name(toss?.winner ?? 'home')}`));
+          if (!toss) return [h('p', { class: 'text-sm text-muted' }, 'No toss was recorded.')];
+          return [
+            line('Won the toss', name(toss.winner)),
+            line('First serve', name(toss.serving)),
+            line('Start on the left', name(toss.left)),
+            entry?.t ? line('Time', clockTime(entry.t)) : null,
+          ];
+        }
+        case 'lineup': {
+          const lineups = set?.startLineups;
+          if (!lineups) return [h('p', { class: 'text-sm text-muted' }, 'No lineup was recorded.')];
+          return sides.map((side) => {
+            const team = match.team(side);
+            return h(
+              'section',
+              { class: `side-${side} flex col`, 'aria-label': `${team.name} lineup` },
+              h('h3', { class: 'text-sm bold text-side py-1' }, team.name),
+              lineups[side].map((id, i) =>
+                line(`Position ${i + 1}`, [team.player(id)?.label, team.player(id)?.position && `(${team.player(id).position})`].filter(Boolean).join(' ')),
+              ),
+            );
+          });
+        }
+        case 'whistle':
+          if (!set) return [h('p', { class: 'text-sm text-muted' }, 'The set has not started.')];
+          return [
+            line('First whistle', clockTime(set.startedAt) || '–'),
+            line('Serving', name(set.firstServer)),
+            line('Start on the left', name(set.left)),
+          ];
+        case 'set': {
+          const recap = state.setRecap(item.set);
+          if (!recap) return [h('p', { class: 'text-sm text-muted' }, 'This set has not been played.')];
+          const minutes = recap.durationMs == null ? '–' : `${Math.max(1, Math.round(recap.durationMs / 60000))} min`;
+          return [
+            line('Score', `${name('home')} ${recap.score.home}–${recap.score.away} ${name('away')}`),
+            recap.winner ? line('Won by', name(recap.winner)) : line('Status', 'Not finished'),
+            line('Time', `${clockTime(recap.startedAt)} – ${clockTime(recap.endedAt) || '…'} · ${minutes}`),
+            line('Longest run', `${recap.longestRun.home} / ${recap.longestRun.away}`),
+            line('Timeouts', `${recap.timeouts.home} / ${recap.timeouts.away}`),
+            line('Substitutions', `${recap.subs.home} / ${recap.subs.away}`),
+            h('h3', { class: 'text-sm bold pt-2' }, 'What happened'),
+            logRows(state.log.filter((e) => e.set === item.set && e.type !== 'toss')),
+          ];
+        }
+        default:
+          return [
+            line('Result', `${name('home')} ${state.setsWon.home}–${state.setsWon.away} ${name('away')}`),
+            ...state.sets.filter((x) => x.winner).map((x) => line(`Set ${x.number}`, `${x.score.home}–${x.score.away}`)),
+            line('Points', `${state.totalPoints().home}–${state.totalPoints().away}`),
+          ];
+      }
+    };
+
+    return Modal.open(item.kind === 'toss' || item.kind === 'lineup' || item.kind === 'whistle' ? `${item.label} · set ${item.set}` : item.label, () =>
+      h(
+        'div',
+        { class: 'flex col gap-2', 'aria-label': 'Phase review' },
+        h('p', { class: 'text-xs text-muted upper' }, 'Viewing only: this cannot be changed'),
+        ...body().filter(Boolean),
+      ),
+    );
+  }
+}
+
+/** Deciding set, first team to 8: the teams change courts. Big picture plus where the set stands. */
+export class SwitchSidesDialog {
+  static open(match) {
+    const { state } = match;
+    const set = state.current;
+    const left = state.leftSide;
+    const right = state.rightSide;
+    const name = (side) => match.team(side).name;
+    const court = (side, onLeft) =>
+      h(
+        'div',
+        {
+          class: cx(
+            `side-${side}`,
+            'switch-court',
+            'flex',
+            'col',
+            'items-center',
+            'justify-center',
+            'gap-1',
+            onLeft && 'slide-from-right',
+            !onLeft && 'slide-from-left',
+          ),
+        },
+        h('span', { class: 'text-xl bold truncate' }, name(side)),
+        h('span', { class: 'text-xs upper' }, onLeft ? 'Now on the left' : 'Now on the right'),
+      );
+    const earlier = state.sets.filter((x) => x.winner);
+    const row = (label, home, away) =>
+      h(
+        'div',
+        { class: 'flex items-center justify-between gap-3 py-1 border-b' },
+        h('span', { class: 'bold tabular side-home text-side' }, String(home)),
+        h('span', { class: 'text-sm text-muted text-center grow' }, label),
+        h('span', { class: 'bold tabular side-away text-side' }, String(away)),
+      );
+
+    return Modal.open('Change sides', (close) =>
+      h(
+        'div',
+        { class: 'flex col gap-3', 'aria-label': 'Change sides' },
+        h(
+          'div',
+          { class: 'switch-graphic flex items-center gap-2', role: 'img', 'aria-label': `${name(left)} now on the left, ${name(right)} on the right` },
+          court(left, true),
+          h('span', { class: 'switch-arrows', 'aria-hidden': 'true' }, '⇄'),
+          court(right, false),
+        ),
+        h('p', { class: 'text-center bold' }, `Set ${set.number} is at 8: the teams change courts.`),
+        h(
+          'div',
+          { class: 'flex items-center justify-between text-xs upper bold' },
+          h('span', { class: 'side-home text-side truncate' }, name('home')),
+          h('span', { class: 'side-away text-side truncate' }, name('away')),
+        ),
+        h(
+          'div',
+          { class: 'flex col' },
+          row('Tie break score', set.score.home, set.score.away),
+          row('Sets won', state.setsWon.home, state.setsWon.away),
+          ...earlier.map((x) => row(`Set ${x.number}`, x.score.home, x.score.away)),
+          row('Timeouts used', set.timeouts.home, set.timeouts.away),
+        ),
+        h('span', { class: 'text-sm text-muted text-center' }, `${name(set.serving)} to serve`),
+        h('button', { class: 'btn btn-primary btn-lg w-full', onClick: close }, 'Teams have changed sides'),
+      ),
+    );
+  }
+}
+
+/** Date, venue and referee of a match. Shared info: both roles can fix it. */
 export class MatchDetailsDialog {
   static open(controller) {
     const fields = new MatchDetailsFields(controller.match.details);

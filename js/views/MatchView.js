@@ -7,7 +7,8 @@ import { EventLog } from '../components/EventLog.js';
 import { Breadcrumbs } from '../components/Breadcrumbs.js';
 import { Scoreboard } from '../components/Scoreboard.js';
 import { Tabs } from '../components/Tabs.js';
-import { LineupDialog, MatchDetailsDialog, SetRecapDialog, TossDialog } from '../ui/dialogs.js';
+import { LineupDialog, MatchDetailsDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
+import { SIDES } from '../models/constants.js';
 import { Toast } from '../ui/Toast.js';
 
 /**
@@ -68,6 +69,11 @@ export class MatchView extends View {
   courtFooter() {
     return null;
   }
+  /** The teams whose starting lineup is asked for (default: both). */
+  lineupSides() {
+    return SIDES;
+  }
+
   sidesOnScreen() {
     return ['home', 'away'];
   }
@@ -90,16 +96,19 @@ export class MatchView extends View {
   /** Tell the user at the moment the teams must change sides (8 points in a deciding set), then redraw. */
   #announceSwap() {
     const key = this.swapKey();
-    if (key && key !== this.swapSeen) {
-      const { state } = this.match;
-      Toast.show(`Change sides: ${this.match.team(state.leftSide).name} now on the left`);
-    }
+    const justSwapped = Boolean(key && key !== this.swapSeen);
     this.swapSeen = key;
     const done = this.finishedSets();
     const justFinished = done > this.setsDone ? this.match.state.sets.filter((set) => set.winner).at(-1) : null;
     this.setsDone = done;
     this.refresh();
+    if (justSwapped) SwitchSidesDialog.open(this.match);
     if (justFinished) SetRecapDialog.open(this.match, justFinished.number);
+  }
+
+  /** A read-only role (the spectator) can look at everything and change nothing. */
+  get readOnly() {
+    return Boolean(this.role.follows);
   }
 
   get match() {
@@ -154,7 +163,7 @@ export class MatchView extends View {
         h('span', { class: 'grow truncate bold text-sm' }, this.match.title),
         h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
       ),
-      new Breadcrumbs(this.match).render(),
+      new Breadcrumbs(this.match, (item) => PhaseReviewDialog.open(this.match, item, { sides: this.lineupSides() })).render(),
     );
   }
 
@@ -172,7 +181,7 @@ export class MatchView extends View {
         'div',
         { class: 'flex items-center justify-between' },
         h('h2', { class: 'text-sm upper text-muted bold' }, 'Match details'),
-        h('button', { class: 'btn btn-sm', onClick: () => MatchDetailsDialog.open(this.controller) }, 'Edit'),
+        this.readOnly ? null : h('button', { class: 'btn btn-sm', onClick: () => MatchDetailsDialog.open(this.controller) }, 'Edit'),
       ),
       d.isEmpty ? h('span', { class: 'text-sm text-muted' }, 'No date, venue or referee yet.') : null,
       line('When', d.dateLabel),
@@ -202,7 +211,7 @@ export class MatchView extends View {
         h('span', { class: 'text-xl bold text-side' }, `${winner} win`),
         h('span', { class: 'text-lg tabular' }, `${state.setsWon.home}–${state.setsWon.away}`),
         this.#recapButton(),
-        h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last action'),
+        this.readOnly ? null : h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last action'),
       );
     }
     // Between phases: a toss, a lineup or the first whistle is what comes next.
@@ -211,6 +220,7 @@ export class MatchView extends View {
     const deciding = this.match.config.isDecidingSet(next);
     const heading = state.current ? `Set ${state.current.number} complete` : 'Ready to start';
     const whistle = state.phase === 'whistle';
+    if (this.readOnly) return this.#waiting(heading, state);
     const todo = whistle
       ? `Lineups are set. Start set ${next} at the referee's first whistle.`
       : toss
@@ -237,12 +247,29 @@ export class MatchView extends View {
     );
   }
 
+  /** Between phases, as a spectator sees it: what the scorer is getting ready, with nothing to press. */
+  #waiting(heading, state) {
+    const next = state.nextSetNumber;
+    const text = {
+      toss: 'Waiting for the toss.',
+      lineup: `Waiting for the lineups for set ${next}.`,
+      whistle: `Lineups are set. Set ${next} starts at the first whistle.`,
+    }[state.phase];
+    return h(
+      'section',
+      { class: 'card flex col gap-3 items-center text-center' },
+      h('span', { class: 'text-sm text-muted' }, heading),
+      h('span', { class: 'bold' }, text),
+      this.#recapButton(),
+    );
+  }
+
   /** The dialog for the current phase: the toss, the lineup, or the whistle that starts the set. */
   #openPhase() {
     const { phase } = this.match.state;
     if (phase === 'toss') TossDialog.open(this.controller);
     else if (phase === 'whistle') this.controller.startSet();
-    else LineupDialog.open(this.controller);
+    else LineupDialog.open(this.controller, { sides: this.lineupSides(), withFormation: this.role.canManageTeams });
   }
 
   #panel() {

@@ -89,13 +89,13 @@ export class NewMatchView extends View {
     const rules = rulesetPicker(this.ctx.rulesets, this.role);
     const details = new MatchDetailsFields();
     const library = this.ctx.teams.all().sort((a, b) => a.name.localeCompare(b.name));
-    let mine = 'home';
+    const mine = 'home'; // the coach scouts their own team: it is the home side, the opponent the away side
     const sides = {}; // per side: name input, the roster editor, what only "our" side shows, the legend, the saved team picked
 
     const block = (side) => {
       const sideName = side === 'home' ? 'Home' : 'Away';
       const name = h('input', { class: 'input', placeholder: 'Team name', required: true, onInput: () => showOwn() });
-      const editor = new TeamRosterEditor(null, this.ctx.players);
+      const editor = new TeamRosterEditor(null, this.ctx.players, { selectable: true });
       const state = { name, editor, picked: null };
       const pick = library.length
         ? field(
@@ -126,7 +126,7 @@ export class NewMatchView extends View {
           'A new team is added to your teams. A team you pick is never changed: edits here are for this match only.',
         ),
       ].filter(Boolean);
-      const legend = h('legend', { class: 'text-sm bold text-side px-2' }, `${sideName} team`);
+      const legend = h('legend', { class: 'text-sm bold text-side px-2' });
       Object.assign(state, { own, legend, sideName });
       sides[side] = state;
       return h('fieldset', { class: `side-${side} border rounded p-3 flex col gap-3` }, legend, field('Name', name), ...own);
@@ -137,8 +137,9 @@ export class NewMatchView extends View {
       for (const side of SIDES) {
         const { own, legend, sideName, name } = sides[side];
         own.forEach((node) => (node.hidden = side !== mine));
-        // The team's own name once it has one; "Home team" / "Away team" until then.
-        legend.textContent = `${name.value.trim() || `${sideName} team`} · ${side === mine ? 'your team' : 'opponent'}`;
+        // The team's own name once it has one; "Your team" / "Opponent" until then.
+        const role = side === mine ? 'Your team' : 'Opponent';
+        legend.textContent = name.value.trim() ? `${name.value.trim()} · ${role.toLowerCase()}` : role;
       }
     };
 
@@ -167,22 +168,6 @@ export class NewMatchView extends View {
       h(
         'form',
         { class: 'flex col gap-4', onSubmit: submit },
-        field(
-          'Your team is',
-          h(
-            'select',
-            {
-              class: 'select',
-              'aria-label': 'Your team is',
-              onChange: (e) => {
-                mine = e.target.value;
-                showOwn();
-              },
-            },
-            h('option', { value: 'home' }, 'The home team'),
-            h('option', { value: 'away' }, 'The away team'),
-          ),
-        ),
         block('home'),
         block('away'),
         this.#detailsAndStart(details, rules),

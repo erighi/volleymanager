@@ -13,9 +13,9 @@ export class View extends Component {
     return this.params.role ?? null;
   }
 
-  /** Matches as THIS role records them (shared info + this role's own record). */
+  /** Matches as THIS role records them (shared info + this role's own record). A read-only role sees the record it follows. */
   get matches() {
-    return this.ctx.matches.forRole(this.role);
+    return this.ctx.matches.forRole(this.role.follows ?? this.role);
   }
 
   get title() {

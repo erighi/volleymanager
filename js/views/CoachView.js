@@ -1,11 +1,11 @@
 import { h } from '../core/dom.js';
-import { SIDES } from '../models/constants.js';
+import { FORMATIONS, SIDES } from '../models/constants.js';
 import { PlannedSubs } from '../components/PlannedSubs.js';
 import { PointsSummary } from '../components/PointsSummary.js';
 import { RotationPlanner } from '../components/RotationPlanner.js';
 import { ScoutingTable } from '../components/ScoutingTable.js';
 import { SetReview } from '../components/SetReview.js';
-import { NoteDialog, PlayerPickDialog, PlayerSheet } from '../ui/dialogs.js';
+import { FormationDialog, NoteDialog, PlayerPickDialog, PlayerSheet } from '../ui/dialogs.js';
 import { Court } from '../components/Court.js';
 import { MatchClock } from '../components/MatchClock.js';
 import { targetText } from '../components/Scoreboard.js';
@@ -52,6 +52,17 @@ export class CoachView extends MatchView {
         'div',
         { class: 'flex col items-end gap-1 text-xs text-muted' },
         h('span', {}, set.serving === mine ? 'We serve' : 'They serve'),
+        h(
+          'button',
+          {
+            class: 'btn btn-sm',
+            type: 'button',
+            disabled: state.status === 'finished',
+            'aria-label': 'Change formation',
+            onClick: () => FormationDialog.open(this.controller, mine),
+          },
+          `Formation: ${FORMATIONS[state.formation[mine]]}`,
+        ),
         h('span', {}, targetText(match.config, set.number)),
         match.config.timeLimitMin === null ? null : new MatchClock(match).render(),
       ),
@@ -62,6 +73,11 @@ export class CoachView extends MatchView {
    * The teams the coach scouts and manages. For now only their own: the opponent is hidden
    * everywhere except the score tally. Scouting both teams, or the opponent, comes later.
    */
+  /** Only our own lineup is asked for; the opponent keeps the default one. */
+  lineupSides() {
+    return this.scoutedSides();
+  }
+
   scoutedSides() {
     return [this.match.mySide];
   }

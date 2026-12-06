@@ -1,7 +1,7 @@
 import { Component } from '../core/Component.js';
 import { h } from '../core/dom.js';
 import { uid } from '../core/uid.js';
-import { MAX_LIBEROS } from '../models/constants.js';
+import { MAX_LIBEROS, MAX_PLAYERS, MAX_ROSTER } from '../models/constants.js';
 
 /**
  * The scorer's roster for one team: shirt number, name, libero or not, and one captain.
@@ -41,6 +41,13 @@ export class MatchRosterEditor extends Component {
     return this.#root;
   }
 
+  /** "9 players + 1 libero": the roster is up to 12 players plus 2 liberos. */
+  #count() {
+    const liberos = this.#rows.filter((r) => r.libero).length;
+    const players = this.#rows.length - liberos;
+    return `${players} ${players === 1 ? 'player' : 'players'} + ${liberos} ${liberos === 1 ? 'libero' : 'liberos'}`;
+  }
+
   #nextNumber() {
     const used = this.#rows.map((r) => Number(r.number)).filter(Number.isInteger);
     return used.length ? Math.max(...used) + 1 : 1;
@@ -52,7 +59,7 @@ export class MatchRosterEditor extends Component {
         'div',
         { class: 'flex items-center justify-between' },
         h('span', { class: 'text-sm text-muted' }, 'Roster for this match'),
-        h('span', { class: 'chip tabular' }, `${this.#rows.length} players`),
+        h('span', { class: 'chip tabular' }, this.#count()),
       ),
       ...this.#rows.map((row, index) =>
         h(
@@ -62,7 +69,7 @@ export class MatchRosterEditor extends Component {
             class: 'input w-16 text-center tabular',
             type: 'number',
             inputmode: 'numeric',
-            min: 0,
+            min: 1,
             max: 99,
             value: row.number,
             placeholder: '#',
@@ -127,18 +134,19 @@ export class MatchRosterEditor extends Component {
         {
           class: 'btn btn-sm',
           type: 'button',
+          disabled: this.#rows.length >= MAX_ROSTER,
           onClick: () => {
             this.#rows.push({ key: uid(), number: String(this.#nextNumber()), name: '', libero: false, captain: false });
             this.#paint();
             [...this.#root.querySelectorAll('input')].at(-1)?.focus();
           },
         },
-        '+ Add player',
+        this.#rows.length >= MAX_ROSTER ? `Roster is full (${MAX_PLAYERS} players + ${MAX_LIBEROS} liberos)` : '+ Add player',
       ),
       h(
         'span',
         { class: 'text-xs text-muted' },
-        `L: libero (at most ${MAX_LIBEROS}). C: the captain, one per team, not a libero. The first six start.`,
+        `A roster is up to ${MAX_PLAYERS} players plus ${MAX_LIBEROS} liberos. L: libero. C: the captain, one per team, not a libero. The first six non-liberos start.`,
       ),
     );
   }

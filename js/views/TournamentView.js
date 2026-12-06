@@ -24,7 +24,13 @@ export class TournamentView extends View {
 
   /** Label on a started fixture's button: scorers score, coaches follow. */
   get openLabel() {
+    if (this.readOnly) return 'Watch';
     return this.role.id === 'scorer' ? 'Score' : 'Scout';
+  }
+
+  /** A read-only role (the spectator) can follow fixtures but not start them or change rosters. */
+  get readOnly() {
+    return Boolean(this.role.follows);
   }
 
   render() {
@@ -135,7 +141,9 @@ export class TournamentView extends View {
         'div',
         { class: 'card p-3 flex items-center gap-3' },
         names,
-        h('button', { class: 'btn btn-primary btn-sm', onClick: () => this.#start(t, fixture) }, 'Start'),
+        this.readOnly
+          ? h('span', { class: 'chip' }, 'Not started')
+          : h('button', { class: 'btn btn-primary btn-sm', onClick: () => this.#start(t, fixture) }, 'Start'),
       );
     }
 
@@ -189,7 +197,9 @@ export class TournamentView extends View {
           { class: 'card p-3 flex items-center gap-3' },
           h('span', { class: 'grow truncate bold' }, team.name),
           h('span', { class: 'text-xs text-muted' }, `${team.players.length} players`),
-          h(
+          this.readOnly
+            ? null
+            : h(
             'button',
             {
               class: 'btn btn-sm',

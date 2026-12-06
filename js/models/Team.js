@@ -1,5 +1,5 @@
 import { uid } from '../core/uid.js';
-import { MAX_LIBEROS, POSITIONS } from './constants.js';
+import { LINEUP_PATTERNS, MAX_LIBEROS, MAX_PLAYERS, MAX_ROSTER, POSITIONS } from './constants.js';
 import { DomainError } from './errors.js';
 import { Player } from './Player.js';
 
@@ -30,12 +30,56 @@ export class Team {
     return [player.label, player.position, this.captainId === player.id ? 'Captain' : null].filter(Boolean).join(' · ');
   }
 
-  /** The first six players, in order, are positions 1..6 (1 = server). */
+  /** The first six players who are not liberos, in order, are positions 1..6 (1 = server). */
   defaultLineup() {
-    if (this.players.length < 6) {
-      throw new DomainError(`${this.name} needs at least 6 players`);
+    const starters = this.players.filter((p) => p.position !== 'L');
+    if (starters.length < 6) {
+      throw new DomainError(`${this.name} needs at least 6 players besides the liberos`);
     }
-    return this.players.slice(0, 6).map((p) => p.id);
+    return starters.slice(0, 6).map((p) => p.id);
+  }
+
+  /**
+   * A suggested starting six for a formation, from the players' positions. Roles are filled in
+   * rotation order (see LINEUP_PATTERNS); when nobody of a role is left, someone else fills in and
+   * `notes` says so. Returns null when the formation has no pattern (None). Liberos never start.
+   */
+  suggestLineup(formation) {
+    const pattern = LINEUP_PATTERNS[formation];
+    if (!pattern) return null;
+    const pool = this.players.filter((p) => p.position !== 'L');
+    if (pool.length < 6) return null;
+    const used = new Set();
+    const notes = [];
+    const take = (role) => pool.find((p) => !used.has(p.id) && p.position === role) ?? null;
+    // Fill the scarce roles first so a spare setter is not used as a hitter, then keep seat order.
+    const order = pattern.map((role, seat) => ({ role, seat })).sort((a, b) => (a.role === 'S' ? -1 : 0) - (b.role === 'S' ? -1 : 0));
+    const seats = new Array(6).fill(null);
+    for (const { role, seat } of order) {
+      const player = take(role);
+      if (player) {
+        used.add(player.id);
+        seats[seat] = player;
+      }
+    }
+    pattern.forEach((role, seat) => {
+      if (seats[seat]) return;
+      // Nobody of this role: prefer a player whose position is the closest cousin, else the next in the roster.
+      const cousin = role === 'O' ? ['H'] : role === 'H' ? ['O'] : [];
+      const player = cousin.map(take).find(Boolean) ?? pool.find((p) => !used.has(p.id));
+      used.add(player.id);
+      seats[seat] = player;
+      notes.push(`No ${POSITIONS[role].toLowerCase()} left: ${player.label} fills in at position ${seat + 1}`);
+    });
+    return { lineup: seats.map((p) => p.id), notes };
+  }
+
+  /** A libero never starts: they only replace back-row players. */
+  checkLineup(ids) {
+    for (const id of ids) {
+      const player = this.player(id);
+      if (player?.position === 'L') throw new DomainError(`${player.label} is a libero and cannot be in the starting lineup`);
+    }
   }
 
   get rosterText() {
@@ -62,10 +106,13 @@ export class Team {
   /** Throws a DomainError unless `entries` ([{number, name}]) make a playable roster. */
   static checkRoster(entries) {
     if (entries.length < 6) throw new DomainError('A roster needs at least 6 players');
+    if (entries.length > MAX_ROSTER) {
+      throw new DomainError(`A roster has at most ${MAX_PLAYERS} players plus ${MAX_LIBEROS} liberos (${MAX_ROSTER})`);
+    }
     const seen = new Set();
     for (const { number } of entries) {
-      if (!Number.isInteger(number) || number < 0 || number > 99) {
-        throw new DomainError('Shirt numbers must be whole numbers from 0 to 99');
+      if (!Number.isInteger(number) || number < 1 || number > 99) {
+        throw new DomainError('Shirt numbers must be whole numbers from 1 to 99');
       }
       if (seen.has(number)) throw new DomainError(`Shirt number ${number} is used twice`);
       seen.add(number);
@@ -95,12 +142,15 @@ export class Team {
   }
 
   static #checkLiberosAndCaptain(entries) {
-    if (entries.filter((e) => e.position === 'L').length > MAX_LIBEROS) {
-      throw new DomainError(`A team can have at most ${MAX_LIBEROS} liberos`);
+    const liberos = entries.filter((e) => e.position === 'L').length;
+    if (liberos > MAX_LIBEROS) throw new DomainError(`A team can have at most ${MAX_LIBEROS} liberos`);
+    if (entries.length - liberos > MAX_PLAYERS) {
+      throw new DomainError(`A roster has at most ${MAX_PLAYERS} players plus ${MAX_LIBEROS} liberos`);
     }
     const captains = entries.filter((e) => e.captain);
     if (captains.length !== 1) throw new DomainError('Appoint one captain');
     if (captains[0].position === 'L') throw new DomainError('The libero cannot be the captain');
+    if (entries.length - liberos < 6) throw new DomainError('A roster needs at least 6 players besides the liberos');
   }
 
   /** Independent copy (same ids). */

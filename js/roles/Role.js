@@ -5,7 +5,7 @@
  * registered for them in App.js.
  */
 export class Role {
-  constructor({ id, label, icon, tagline, summary, canManageTeams = false, placeholder = false }) {
+  constructor({ id, label, icon, tagline, summary, canManageTeams = false, placeholder = false, follows = null }) {
     this.id = id;
     this.label = label;
     this.icon = icon;
@@ -13,6 +13,7 @@ export class Role {
     this.summary = summary; // what the role is for, shown on the picker
     this.canManageTeams = canManageTeams; // owns the team library (create, edit, delete)
     this.placeholder = placeholder; // announced on the picker, not built yet
+    this.follows = follows; // a read-only role: shows another role's record and changes nothing
   }
 
   /** Router path: role.path('match', id) -> '/scorer/match/<id>'. */
@@ -43,14 +44,14 @@ export const COACH = new Role({
   canManageTeams: true,
 });
 
-/** Watches a match live, read-only. A placeholder until live sync exists: it has no records of its own. */
+/** Watches the scorer's official record, read-only. Today it reads the scorer's record on this device; live sync will feed the same record. */
 export const SPECTATOR = new Role({
   id: 'spectator',
   label: 'Spectator',
   icon: '👀',
-  tagline: 'Follow a match live.',
-  summary: 'From the stands. Live scoreboard and courts, nothing to enter. Coming with live sync.',
-  placeholder: true,
+  tagline: "Follow the scorer's match live. Nothing to enter.",
+  summary: 'From the stands. A read-only board of the scorer: score, courts, phases and log.',
+  follows: SCORER,
 });
 
 /** The roles that record data (each has its own record per match). */

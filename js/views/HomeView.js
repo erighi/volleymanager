@@ -23,6 +23,10 @@ export class HomeView extends View {
   get canDeleteMatch() {
     return true;
   }
+  /** Settings have a screen only for the roles that record. */
+  get hasSettings() {
+    return true;
+  }
   /** Label on a match card's main button. */
   get openLabel() {
     return 'Open';
@@ -57,7 +61,7 @@ export class HomeView extends View {
           'div',
           { class: 'flex gap-4 text-xs bold text-side' },
           h('a', { href: '#/' }, 'Switch view'),
-          h('a', { href: role.href('settings') }, 'Settings'),
+          this.hasSettings ? h('a', { href: role.href('settings') }, 'Settings') : null,
         ),
       ),
       this.#manage(matches, tournaments),

@@ -1,5 +1,6 @@
-import { h } from '../core/dom.js';
+import { cx, h } from '../core/dom.js';
 import { View } from '../core/View.js';
+import { POSITIONS } from '../models/constants.js';
 import { attempt } from './formKit.js';
 
 /**
@@ -20,9 +21,29 @@ export class PlayersView extends View {
     const { players, teams } = this.ctx;
     const list = players.sorted();
     const name = h('input', { class: 'input grow', placeholder: 'Player name', 'aria-label': 'New player name', required: true });
+    const number = h('input', { class: 'input w-20', type: 'number', min: '1', max: '99', placeholder: '#', 'aria-label': 'Default shirt number' });
+    const chosen = new Set();
+    const positionButtons = h(
+      'div',
+      { class: 'flex gap-1', role: 'group', 'aria-label': 'Positions' },
+      Object.keys(POSITIONS).map((code) =>
+        h('button', {
+          class: 'btn btn-sm',
+          type: 'button',
+          title: POSITIONS[code],
+          'aria-pressed': 'false',
+          onClick: (event) => {
+            const on = !chosen.has(code);
+            on ? chosen.add(code) : chosen.delete(code);
+            event.currentTarget.setAttribute('aria-pressed', String(on));
+            event.currentTarget.classList.toggle('btn-side', on);
+          },
+        }, code),
+      ),
+    );
     const add = (event) => {
       event.preventDefault();
-      this.#try(() => players.add(name.value));
+      this.#try(() => players.add(name.value, { number: number.value === '' ? null : Number(number.value), positions: [...chosen] }));
     };
     return h(
       'main',
@@ -37,13 +58,13 @@ export class PlayersView extends View {
       h(
         'p',
         { class: 'text-sm text-muted' },
-        'Everyone you coach, on their own. Add a player here, then put them in as many teams as you like, with a shirt number for each team.',
+        'Everyone you coach, on their own. Add a player here, give them a usual shirt number and positions (one or several), then put them in as many teams as you like. A team starts from those and you can change them per team.',
       ),
       h(
         'form',
-        { class: 'flex items-center gap-2', onSubmit: add },
-        name,
-        h('button', { class: 'btn btn-side', type: 'submit' }, '+ Add player'),
+        { class: 'flex col gap-2', onSubmit: add },
+        h('div', { class: 'flex items-center gap-2' }, number, name),
+        h('div', { class: 'flex items-center justify-between gap-2' }, positionButtons, h('button', { class: 'btn btn-side', type: 'submit' }, '+ Add player')),
       ),
       list.length
         ? h('section', { class: 'flex col gap-3', 'aria-label': 'Players' }, ...list.map((p) => this.#row(p, teams.teamsOf(p.id))))
@@ -58,6 +79,38 @@ export class PlayersView extends View {
       'aria-label': `Name of ${player.name}`,
       onChange: () => this.#try(() => this.ctx.players.rename(player.id, input.value)),
     });
+    const shirt = h('input', {
+      class: 'input w-20',
+      type: 'number',
+      min: '1',
+      max: '99',
+      value: player.number ?? '',
+      placeholder: '#',
+      'aria-label': `Default shirt number of ${player.name}`,
+      onChange: () => this.#try(() => this.ctx.players.setDefaults(player.id, { number: shirt.value === '' ? null : Number(shirt.value) })),
+    });
+    const positions = h(
+      'div',
+      { class: 'flex gap-1', role: 'group', 'aria-label': `Positions of ${player.name}` },
+      Object.keys(POSITIONS).map((code) => {
+        const on = player.positions.includes(code);
+        return h(
+          'button',
+          {
+            class: cx('btn', 'btn-sm', on && 'btn-side'),
+            type: 'button',
+            title: POSITIONS[code],
+            'aria-pressed': String(on),
+            onClick: () => {
+              const next = on ? player.positions.filter((c) => c !== code) : [...player.positions, code];
+              this.#try(() => this.ctx.players.setDefaults(player.id, { positions: next }));
+              this.refresh();
+            },
+          },
+          code,
+        );
+      }),
+    );
     const remove = () => {
       const where = teams.length ? ` They will be removed from ${teams.map((t) => t.name).join(', ')}.` : '';
       if (!confirm(`Delete ${player.name}?${where} Matches already created keep their copy.`)) return;
@@ -69,9 +122,11 @@ export class PlayersView extends View {
       h(
         'div',
         { class: 'flex items-center gap-2' },
+        shirt,
         input,
         h('button', { class: 'btn btn-sm btn-danger', type: 'button', 'aria-label': `Delete ${player.name}`, onClick: remove }, '✕'),
       ),
+      positions,
       h(
         'span',
         { class: 'text-xs text-muted' },

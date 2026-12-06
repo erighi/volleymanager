@@ -18,16 +18,30 @@ export class PlayerLibrary extends Repository {
     if (clash) throw new DomainError(`You already have a player called "${clash.name}". Add a middle initial to tell them apart.`);
   }
 
-  add(name, id) {
-    const player = new LibraryPlayer({ id, name });
+  add(name, { number = null, positions = [], id } = {}) {
+    const player = new LibraryPlayer({ id, name, number, positions });
     this.#assertFree(player.name);
     return this.save(player);
+  }
+
+  /** Change a player's default shirt number and/or positions (null / [] clear them). */
+  setDefaults(id, { number, positions }) {
+    const player = this.get(id);
+    if (!player) throw new DomainError('Player not found');
+    return this.save(
+      new LibraryPlayer({
+        id,
+        name: player.name,
+        number: number === undefined ? player.number : number,
+        positions: positions ?? player.positions,
+      }),
+    );
   }
 
   rename(id, name) {
     const player = this.get(id);
     if (!player) throw new DomainError('Player not found');
-    const next = new LibraryPlayer({ id, name });
+    const next = new LibraryPlayer({ id, name, number: player.number, positions: player.positions });
     this.#assertFree(next.name, id);
     return this.save(next);
   }

@@ -21,6 +21,11 @@ export class MatchController extends EventEmitter {
     return this.#commit(() => this.match.record('point', { side, ...(reason === 'other' ? {} : { reason, ...(playerId ? { playerId } : {}) }) }));
   }
 
+  /** Note the formation a team plays: '5-1', '4-2', '6-2' or 'none'. */
+  setFormation(side, formation) {
+    return this.#commit(() => this.match.record('formation', { side, formation }));
+  }
+
   timeout(side) {
     return this.#commit(() => this.match.record('timeout', { side }));
   }
@@ -74,7 +79,10 @@ export class MatchController extends EventEmitter {
 
   /** Confirm who starts where in the coming set. `lineups` is {home:[ids], away:[ids]}. */
   lineup(lineups) {
-    return this.#commit(() => this.match.record('lineup', { lineups }));
+    return this.#commit(() => {
+      this.#checkNoLiberos(lineups);
+      return this.match.record('lineup', { lineups });
+    });
   }
 
   /**
@@ -82,7 +90,15 @@ export class MatchController extends EventEmitter {
    * lineups; `lineups` only overrides them. Who serves first comes from the toss, or alternates.
    */
   startSet(lineups) {
-    return this.#commit(() => this.match.record('startSet', lineups ? { lineups } : {}));
+    return this.#commit(() => {
+      if (lineups) this.#checkNoLiberos(lineups);
+      return this.match.record('startSet', lineups ? { lineups } : {});
+    });
+  }
+
+  /** New lineups only: a libero cannot start a set. (Stored events are replayed as they were.) */
+  #checkNoLiberos(lineups) {
+    for (const [side, ids] of Object.entries(lineups)) this.match.team(side).checkLineup(ids);
   }
 
   undo() {

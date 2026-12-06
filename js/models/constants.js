@@ -24,7 +24,29 @@ export const POSITIONS = Object.freeze({
   M: 'Middle blocker',
   L: 'Libero',
 });
+/** A roster is up to 12 players plus up to 2 liberos. */
+export const MAX_PLAYERS = 12;
 export const MAX_LIBEROS = 2;
+
+/**
+ * The roles of the six starters in rotation order (position 1 first), for each formation. Players
+ * three seats apart face each other across the court: setter and opposite, the two outside hitters,
+ * the two middles. In a 6-2 and a 4-2 the opposite is a second setter.
+ */
+export const LINEUP_PATTERNS = Object.freeze({
+  '5-1': ['S', 'H', 'M', 'O', 'H', 'M'],
+  '6-2': ['S', 'H', 'M', 'S', 'H', 'M'],
+  '4-2': ['S', 'H', 'M', 'S', 'H', 'M'],
+});
+
+/** The systems of play a coach can note for their team. */
+export const FORMATIONS = Object.freeze({
+  '5-1': '5-1',
+  '4-2': '4-2',
+  '6-2': '6-2',
+  none: 'None',
+});
+export const MAX_ROSTER = MAX_PLAYERS + MAX_LIBEROS;
 
 /** Court positions in display order: front row (4-3-2) then back row (5-6-1). */
 export const COURT_LAYOUT = Object.freeze([4, 3, 2, 5, 6, 1]);

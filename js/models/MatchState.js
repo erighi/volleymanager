@@ -1,5 +1,6 @@
 import {
   CREDITED_REASONS,
+  FORMATIONS,
   GRADES,
   REASONS,
   SIDES,
@@ -41,6 +42,8 @@ export class MatchState {
     this.tosses = [];
     /** Lineups confirmed for the coming set, waiting for the referee's first whistle (null once used). */
     this.pendingLineups = null;
+    /** The formation each team plays (5-1, 4-2, 6-2 or none). It carries over from set to set until changed. */
+    this.formation = { home: 'none', away: 'none' };
     this.skipped = []; // stored events that no longer pass the rules (see replay)
   }
 
@@ -174,11 +177,6 @@ export class MatchState {
     return this.match.team(side).players.filter((p) => !onCourt.has(p.id));
   }
 
-  /**
-   * Who may come on for `outId`. A substitute can only be replaced by the player they
-   * stood in for, and a player who went out can only return for their replacement.
-   * Everyone else is free to take a fresh player's place.
-   */
   /** Numbers for the recap of one set, worked out from the point log. */
   setRecap(number) {
     const set = this.sets.find((x) => x.number === number);
@@ -221,6 +219,11 @@ export class MatchState {
     return this.current.locked[side].includes(playerId);
   }
 
+  /**
+   * Who may come on for `outId`. A substitute can only be replaced by the player they
+   * stood in for, and a player who went out can only return for their replacement.
+   * Everyone else is free to take a fresh player's place.
+   */
   subOptions(side, outId) {
     if (this.isLocked(side, outId)) return [];
     const marks = this.current.replacing[side];
@@ -286,6 +289,8 @@ export class MatchState {
         return this.#timeout(event);
       case 'sub':
         return this.#sub(event);
+      case 'formation':
+        return this.#formation(event);
       case 'note':
         return this.#note(event);
       case 'scout':
@@ -404,6 +409,7 @@ export class MatchState {
       rotations: zero(),
       subs: zero(),
       locked: { home: [], away: [] }, // done for the set: swapped in and back out
+      formations: { ...this.formation }, // what each team played, kept up to date while the set runs
       replacing: { home: {}, away: {} }, // on-court substitute id -> the player they replaced
       winner: null,
     };
@@ -526,6 +532,17 @@ export class MatchState {
   }
 
   /** Free note. Optionally about one player (`side` + `playerId`), e.g. an opposing hitter. */
+  /** Note the system of play a team uses; allowed any time before the match ends. */
+  #formation(event) {
+    const { side, formation } = event;
+    if (!SIDES.includes(side)) throw new DomainError('Choose a team');
+    if (!(formation in FORMATIONS)) throw new DomainError(`Unknown formation "${formation}"`);
+    if (this.winner) throw new DomainError('The match is finished');
+    this.formation[side] = formation;
+    if (this.isLive) this.current.formations[side] = formation;
+    this.#log(event, `${this.#name(side)} formation: ${FORMATIONS[formation]}`, this.current ?? null);
+  }
+
   #note(event) {
     const player = event.playerId ? this.match.team(event.side)?.player(event.playerId) : null;
     const about = player ? ` (${this.#name(event.side)} ${player.label})` : '';

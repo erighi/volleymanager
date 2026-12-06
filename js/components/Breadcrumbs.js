@@ -7,9 +7,11 @@ import { cx, h } from '../core/dom.js';
  * the phases reached are shown, and the last one is the current phase.
  */
 export class Breadcrumbs extends Component {
-  constructor(match) {
+  /** `onOpen(item)` is called when a finished phase is tapped: it only views it, nothing is edited. */
+  constructor(match, onOpen = null) {
     super();
     this.match = match;
+    this.onOpen = onOpen;
   }
 
   render() {
@@ -27,10 +29,21 @@ export class Breadcrumbs extends Component {
               class: cx('crumb', item.status === 'current' && 'crumb-current'),
               'aria-current': item.status === 'current' ? 'step' : null,
             },
-            item.label,
+            item.status === 'done' && this.onOpen
+              ? h(
+                  'button',
+                  { class: 'crumb-link', type: 'button', 'aria-label': `View ${this.#name(item)}`, onClick: () => this.onOpen(item) },
+                  item.label,
+                )
+              : item.label,
           ),
         ),
       ),
     );
+  }
+
+  /** "Set 2 lineup": the label alone repeats (Toss, Lineup, Whistle), so say which set. */
+  #name(item) {
+    return item.set ? `${item.label.toLowerCase()} of set ${item.set}` : item.label.toLowerCase();
   }
 }
