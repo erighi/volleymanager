@@ -1,3 +1,4 @@
+import { LibraryPlayer } from '../js/models/LibraryPlayer.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JsonStore, MemoryStorage } from '../js/core/Storage.js';
@@ -93,11 +94,12 @@ test('teams saved with inline players move their players into the library on fir
 
 // ---- positions and captain ----
 const entry = (n, position, captain = false) => ({ number: n, name: `P${n}`, position, captain });
-const sixEntries = () => [entry(1, 'S'), entry(2, 'O'), entry(3, 'H'), entry(4, 'H'), entry(5, 'M', true), entry(6, 'L')];
+// six who can start plus a libero
+const sixEntries = () => [entry(1, 'S'), entry(2, 'O'), entry(3, 'H'), entry(4, 'H'), entry(5, 'M', true), entry(6, 'H'), entry(7, 'L')];
 
 test('a coach roster needs a position for everyone, at most two liberos and one captain', () => {
   Team.checkCoachRoster(sixEntries());
-  assert.throws(() => Team.checkCoachRoster([...sixEntries().slice(0, 5), entry(6, null)]), /Choose a position for P6/);
+  assert.throws(() => Team.checkCoachRoster([...sixEntries().slice(0, 6), entry(8, null)]), /Choose a position for P8/);
   assert.throws(() => Team.checkCoachRoster(sixEntries().map((e) => ({ ...e, captain: false }))), /Appoint one captain/);
   assert.throws(() => Team.checkCoachRoster(sixEntries().map((e) => ({ ...e, captain: true }))), /Appoint one captain/);
   const threeLiberos = sixEntries().map((e, i) => (i < 3 ? { ...e, position: 'L' } : e));
@@ -158,4 +160,21 @@ test('score-sheet marks: L for the libero, C for the captain', () => {
   const team = new Team({ name: 'T', players: [{ number: 1, position: 'L' }, { number: 2 }, { number: 3, position: 'H' }], });
   team.captainId = team.players[2].id;
   assert.deepEqual(team.players.map((p) => team.marks(p)), ['L', '', 'C']);
+});
+
+
+test('players carry default positions and shirt number, and a pasted list is read line by line', () => {
+  const parsed = LibraryPlayer.parseList('7 Anna Lopez S,O\n#12 Bea M\nCy\n1 Dana L\n\n9 Ed Jones');
+  assert.deepEqual(parsed, [
+    { name: 'Anna Lopez', number: 7, positions: ['S', 'O'] },
+    { name: 'Bea', number: 12, positions: ['M'] },
+    { name: 'Cy', number: null, positions: [] },
+    { name: 'Dana', number: 1, positions: ['L'] },
+    { name: 'Ed Jones', number: 9, positions: [] },
+  ]);
+  assert.throws(() => new LibraryPlayer({ name: 'X', positions: ['Z'] }), /Unknown position/);
+  assert.throws(() => new LibraryPlayer({ name: 'X', number: 120 }), /1 to 99/);
+  // older stored players have a name only
+  const old = LibraryPlayer.fromJSON({ id: 'a', name: 'Old' });
+  assert.deepEqual([old.number, old.positions], [null, []]);
 });

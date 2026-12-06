@@ -2,6 +2,59 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.36.1
+
+- Spectator: tournaments. The Spectator home lists the tournaments, and each opens a read-only page with the ruleset, teams, live standings and fixtures. Started fixtures have a "Watch" button that opens the board; fixtures not yet started say "Not started". There is no Start or Roster button and nothing to delete.
+
+## 0.36.0
+
+- Spectator view: a read-only board of the scorer's match. Pick "Spectator" on the start screen, choose a match and watch: scoreboard, both courts as they stand on the floor, the phase breadcrumbs (tap a finished step to review it), the set recap and side-change popups, and the log. Before the toss and between sets it says what the scorer is getting ready. It has no buttons that change anything and no records of its own: it follows the scorer's record and updates by itself when that changes (for example a scorer in another tab on the same device). Online sync, when it exists, only has to deliver the scorer's events into that record.
+
+## 0.35.0
+
+- The breadcrumbs above the match are now active. Tap a finished step (Toss, Lineup, Whistle, a finished set) to open a read-only review of what happened there: who won the toss, the starting lineup (your team only in coach view), the whistle and first serve, or the set recap with the full play-by-play. The review is view-only: nothing in it can be edited, and the step you are on stays plain text. It is a shared component, ready for the Spectator view once live sharing exists (the Spectator role is still a placeholder).
+
+## 0.34.0
+
+- Coach lineup suggestion: picking a formation (5-1, 4-2 or 6-2) in the lineup dialog fills the six positions from your players' positions, in rotation order: 5-1 = S, H, M, O, H, M; 6-2 and 4-2 = S, H, M, S, H, M, so players who face each other across the court share a role. Liberos never start. If a role has nobody left (for example a single setter in a 6-2) someone fills in and a note says who. A "Suggest lineup" button re-applies it, and every position can still be changed by hand. The formation row is coach-only: the scorer's lineup dialog no longer shows it.
+
+## 0.33.0
+
+- Coach: the formation of your team can be noted as 5-1, 4-2, 6-2 or None. Pick it in the lineup dialog (it starts from what the last set used) and change it any time with the "Formation" button in the match status strip. It carries from set to set, each set keeps what was played, and every change is in the log. Scouting only: the scorer does not see it.
+
+## 0.32.0
+
+- A libero cannot be in the starting lineup. The lineup dialog no longer offers liberos, the default lineup is the first six players who are not liberos, and a new lineup that contains one is refused. A roster now needs at least 6 players besides its liberos. (Matches already saved replay as they were.)
+
+## 0.31.1
+
+- Shirt numbers are 1 to 99 (0 is no longer allowed): in the rules, the roster editors, the players list and the pasted list. A default number of 0 saved earlier is dropped when read.
+
+## 0.31.0
+
+- Coach new match: picking one of your teams shows its squad as a table: a tick, shirt number, player, position and captain for every player. Tick the players who are in this match's roster (the header tick selects everyone); unticked players are left out, and the counter ("7 players + 1 libero") follows. The saved team is never changed.
+
+## 0.30.0
+
+- Players: each player in the coach's library can carry a default shirt number and one or several positions (S, O, H, M, L). Set them when adding a player or change them in the list. Older players simply have none.
+- New team: the roster editor has an "Add a list of players" box. Paste one player per line, e.g. `7 Anna Lopez S,O`. Shirt number and positions are optional, new names join your players, known names are reused. Rows start from the number and first position you typed or the player's defaults, and you can still change them per team.
+
+## 0.29.0
+
+- Rosters: a team is up to 12 players plus 2 liberos (14). The rules refuse a bigger roster, both roster editors (coach and scorer) stop adding at 14 and say the roster is full, and the counter reads "10 players + 2 liberos".
+
+## 0.28.2
+
+- Coach lineup: the "Lineup" dialog now asks only for your own team's starting six. The opponent (not scouted for now) keeps the default lineup, or last set's. The scorer still sets both.
+
+## 0.28.1
+
+- Coach new-match form: the "Your team is" home/away dropdown is gone. The form simply asks for your team (picked from your teams or created) and the opponent; which side that is on the court is decided by the toss. Until named, the two blocks read "Your team" and "Opponent".
+
+## 0.28.0
+
+- Tie break: when a deciding set reaches 8 and the teams change courts, a "Change sides" popup replaces the small toast. It shows a big graphic of the two teams swapping courts (they slide into their new sides), the tie break score, sets won, the earlier set scores, timeouts used and who serves. Scorer and coach both get it.
+
 ## 0.27.0
 
 - Aces: only the serving team can score one. In the coach view the Ace button (ours) and "Their ace" are enabled only for whichever team is serving, and our Ace no longer asks who did it: it is credited to the serving player. The match rules enforce this too (only the serving team, only the serving player). A stored point with an ace that breaks this keeps its point and loses only the ace detail.

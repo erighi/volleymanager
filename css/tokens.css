@@ -26,6 +26,7 @@
   --c-away: light-dark(#bc4c00, #f0883e);
   --c-scorer: light-dark(#1a7f37, #3fb950);
   --c-coach: light-dark(#8250df, #a371f7);
+  --c-spectator: light-dark(#0a7ea4, #39c5cf);
 
   /* spacing scale (4px base) */
   --s-0: 0;

@@ -25,8 +25,10 @@ test('only the coach manages teams', () => {
   assert.equal(SCORER.canManageTeams, false);
 });
 
-test('the spectator is a placeholder on the picker; only scorer and coach record data', () => {
-  assert.equal(SPECTATOR.placeholder, true);
+test('the spectator follows the scorer read-only; only scorer and coach record data', () => {
+  assert.equal(SPECTATOR.placeholder, false);
+  assert.equal(SPECTATOR.follows, SCORER);
+  assert.equal(SCORER.follows, null);
   assert.equal(SPECTATOR.path(), '/spectator');
   assert.deepEqual(PICKER_ROLES.map((r) => r.id), ['scorer', 'coach', 'spectator']);
   assert.ok(!ROLES.includes(SPECTATOR), 'no record of its own');

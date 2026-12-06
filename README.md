@@ -52,13 +52,8 @@ Each role's home, standings and cards come from its own record. Deleting a match
 ### Scorer
 Records the official events: **+1 for a team** (nothing about who scored or how: that is the coach's business), timeouts, substitutions, notes, manual end set / end match for open rules. Tabs: Court (read-only lineups, server, sides) and Log.
 
-### Spectator (placeholder)
-
-Listed on the role picker as "Coming soon". The live view (scoreboard, both courts, log) is kept for it and will read the official record once live sync exists.
-
-## Spectator (placeholder)
-
-Listed on the role picker as "Coming soon". The live view (scoreboard, both courts, log) is kept for it and will read the official record once live sync exists.
+### Spectator
+A read-only board of the scorer's match: scoreboard, both courts as they stand on the floor, the phase breadcrumbs (tap a finished one to review it) and the log. It has no records of its own: `Role.follows` points it at the scorer, so it reads the scorer's record and updates by itself when that record changes (another tab on the same device today). When live sync exists it only has to deliver the scorer's events into that record.
 
 ## Players and teams (coach)
 
@@ -75,7 +70,7 @@ Every player on a coach roster has a position (S setter, O opposite, H outside h
 The coach also records how points were won or lost by the scouted team (attack, ace, block, errors) and which of their players did it. The scorer never does: its points are just the team that scored. In the event record the coach's point carries `reason` and `playerId`.
 
 For now the coach scouts their own team only: the opponent is hidden except for the score tally. `CoachView.scoutedSides()` decides which teams are scouted, so scouting both or the opponent can be added later.
-Owns the **team library** (`#/coach/teams`, key `vk.teams`): create, rename and delete teams, add, edit and remove players (shirt number 0-99 plus optional name, at least 6 players, unique numbers and team names). The library is the coach's own: the scorer never sees it (`Role.canManageTeams` decides who gets the routes and the pickers).
+Owns the **team library** (`#/coach/teams`, key `vk.teams`): create, rename and delete teams, add, edit and remove players (shirt number 1-99 plus optional name, at least 6 players, unique numbers and team names). The library is the coach's own: the scorer never sees it (`Role.canManageTeams` decides who gets the routes and the pickers).
 
 **Match teams are separate from library teams.** Picking a saved team when creating a match or tournament makes a *snapshot*: a new team id, the same player ids, and `sourceId` pointing back at the library team. The match roster is then its own list, so it can differ from the saved team (a player absent, a different shirt number) and editing either never changes the other. The scorer's teams come from the match itself (typed when creating it, or, in phase 2, received from the coach).
 

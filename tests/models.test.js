@@ -213,6 +213,75 @@ test('only the serving team, and its serving player, can score an ace', () => {
   assert.equal(reloaded.state.skipped.length, 0);
 });
 
+test('a roster is up to 12 players plus 2 liberos', () => {
+  const make = (players, liberos) => [
+    ...Array.from({ length: players }, (_, i) => ({ number: i + 1, name: `P${i + 1}`, position: 'H', captain: i === 0 })),
+    ...Array.from({ length: liberos }, (_, i) => ({ number: 50 + i, name: `L${i + 1}`, position: 'L', captain: false })),
+  ];
+  const ok = (players, liberos) => {
+    const entries = make(players, liberos);
+    Team.checkRoster(entries);
+    Team.checkCoachRoster(entries);
+  };
+  assert.doesNotThrow(() => ok(12, 2));
+  assert.throws(() => ok(13, 0), /at most 12 players plus 2 liberos/);
+  assert.throws(() => ok(12, 3), /at most 12 players plus 2 liberos/);
+  assert.throws(() => Team.checkCoachRoster(make(6, 3)), /at most 2 liberos/);
+  assert.throws(() => ok(13, 2), /at most 12 players plus 2 liberos/);
+  assert.throws(() => Team.checkMatchRoster(make(13, 1)), /at most 12 players/);
+});
+
+test('a libero cannot start a set', () => {
+  const players = Array.from({ length: 8 }, (_, i) => ({ number: i + 1, name: `P${i + 1}`, position: i === 2 ? 'L' : 'H' }));
+  const team = new Team({ name: 'T', players });
+  const libero = team.players[2];
+  const lineup = team.defaultLineup();
+  assert.equal(lineup.length, 6);
+  assert.ok(!lineup.includes(libero.id), 'the default lineup skips the libero');
+  assert.throws(() => team.checkLineup([libero.id, ...lineup.slice(1)]), /libero and cannot be in the starting lineup/);
+  assert.doesNotThrow(() => team.checkLineup(lineup));
+  const entries = (n, l) => [
+    ...Array.from({ length: n }, (_, i) => ({ number: i + 1, name: '', position: 'H', captain: i === 0 })),
+    ...Array.from({ length: l }, (_, i) => ({ number: 50 + i, name: '', position: 'L', captain: false })),
+  ];
+  assert.throws(() => Team.checkCoachRoster(entries(5, 2)), /at least 6 players besides the liberos/);
+  assert.doesNotThrow(() => Team.checkCoachRoster(entries(6, 2)));
+});
+
+test('a team formation is noted, carries over between sets and can change mid-set', () => {
+  const match = newMatch();
+  assert.equal(match.state.formation.home, 'none');
+  match.record('formation', { side: 'home', formation: '6-2' });
+  assert.equal(match.state.formation.home, '6-2');
+  assert.equal(match.state.current.formations.home, '6-2');
+  match.record('formation', { side: 'home', formation: '5-1' });
+  assert.equal(match.state.current.formations.home, '5-1');
+  assert.throws(() => match.record('formation', { side: 'home', formation: '3-3' }), /Unknown formation/);
+  assert.equal(match.state.formation.away, 'none');
+  points(match, 'home', 25);
+  assert.equal(match.state.formation.home, '5-1', 'carries over to the next set');
+  assert.equal(match.state.current.formations.home, '5-1', 'what the finished set played is kept');
+});
+
+test('a lineup is suggested from the positions and the formation', () => {
+  const make = (codes) => new Team({ name: 'T', players: codes.map((position, i) => ({ number: i + 1, name: `P${i + 1}`, position })) });
+  const roles = (team, result) => result.lineup.map((id) => team.player(id).position);
+  const team = make(['H', 'S', 'M', 'O', 'H', 'M', 'L', 'S', 'H']);
+  const five = team.suggestLineup('5-1');
+  assert.deepEqual(roles(team, five), ['S', 'H', 'M', 'O', 'H', 'M']);
+  assert.deepEqual(five.notes, []);
+  assert.equal(five.lineup[0], team.players[1].id, 'the first setter in the roster');
+  const six = team.suggestLineup('6-2');
+  assert.deepEqual(roles(team, six), ['S', 'H', 'M', 'S', 'H', 'M']);
+  assert.equal(new Set(six.lineup).size, 6);
+  assert.ok(![...five.lineup, ...six.lineup].includes(team.players[6].id), 'never the libero');
+  assert.equal(team.suggestLineup('none'), null);
+  // short of a setter: someone fills in and the notes say so
+  const noSecond = make(['S', 'H', 'H', 'M', 'M', 'O', 'H']).suggestLineup('6-2');
+  assert.equal(noSecond.lineup.length, 6);
+  assert.match(noSecond.notes.join(' '), /No setter left/);
+});
+
 test('rejected events leave state and event list untouched', () => {
   const match = newMatch();
   points(match, 'home', 2);
@@ -412,8 +481,9 @@ test('team library: rosters are validated and copied, not shared', () => {
   assert.doesNotThrow(() => Team.checkRoster(ok));
   assert.throws(() => Team.checkRoster(ok.slice(0, 5)), /at least 6/);
   assert.throws(() => Team.checkRoster([...ok.slice(0, 5), { number: 1, name: 'dup' }]), /used twice/);
-  assert.throws(() => Team.checkRoster([...ok.slice(0, 5), { number: 100, name: '' }]), /0 to 99/);
-  assert.throws(() => Team.checkRoster([...ok.slice(0, 5), { number: NaN, name: '' }]), /0 to 99/);
+  assert.throws(() => Team.checkRoster([...ok.slice(0, 5), { number: 100, name: '' }]), /1 to 99/);
+  assert.throws(() => Team.checkRoster([...ok.slice(0, 5), { number: NaN, name: '' }]), /1 to 99/);
+  assert.throws(() => Team.checkRoster([...ok.slice(0, 5), { number: 0, name: '' }]), /1 to 99/);
 
   const lib = Team.fromRoster('Lions', ok.map((e) => `${e.number} ${e.name}`).join('\n'));
   const t = Tournament.create({

@@ -59,6 +59,16 @@ a.card:active { filter: brightness(1.15); }
 /* ---- breadcrumbs (match so far) ---- */
 .crumbs { font-size: var(--t-xs); color: var(--c-muted); }
 .crumb + .crumb::before { content: '›'; margin: 0 var(--s-2); }
+.crumb-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
 .crumb-current { color: var(--side); font-weight: 700; }
 
 /* ---- pips (timeouts / subs used) ---- */
@@ -294,3 +304,24 @@ button.slot:active { transform: scale(0.96); }
 /* ---- notice bar (updates, data warnings) ---- */
 .notice { background: var(--c-raised); border-bottom: 2px solid var(--c-warn); padding: var(--s-3) var(--s-4); }
 .notice-danger { border-bottom-color: var(--c-danger); }
+
+/* ---- change of sides (deciding set) ---- */
+.switch-graphic { padding: var(--s-3) 0; }
+.switch-court {
+  flex: 1;
+  min-width: 0;
+  min-height: 7rem;
+  padding: var(--s-2);
+  border: 2px solid var(--side);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--side) 22%, var(--c-raised));
+  color: var(--side);
+}
+.switch-arrows { font-size: 3rem; line-height: 1; color: var(--c-muted); }
+.slide-from-right { animation: slide-from-right 0.7s ease-out both; }
+.slide-from-left { animation: slide-from-left 0.7s ease-out both; }
+@keyframes slide-from-right { from { transform: translateX(110%); } to { transform: none; } }
+@keyframes slide-from-left { from { transform: translateX(-110%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .slide-from-right, .slide-from-left { animation: none; }
+}
