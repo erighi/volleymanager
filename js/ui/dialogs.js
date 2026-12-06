@@ -1,6 +1,7 @@
 import { cx, h } from '../core/dom.js';
 import { clockTime } from '../core/time.js';
 import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
+import { pie } from '../components/Pie.js';
 import { COURT_LAYOUT, FORMATIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
 import { Team } from '../models/Team.js';
 import { DomainError } from '../models/errors.js';
@@ -259,25 +260,24 @@ export class LineupDialog {
       chosen[side] = [...startingFor(side)];
       const lineup = chosen[side];
       let picked = null; // the position (index) waiting for a player
-      const court = h('div', { class: 'court', 'aria-label': `${team.name} lineup` });
+      const court = h('div', { class: 'flex col', 'aria-label': `${team.name} lineup` });
       const bench = h('div', { class: 'grid cols-4 gap-2', 'aria-label': `${team.name} bench` });
       const hint = h('p', { class: 'text-xs text-muted' });
 
       const draw = () => {
         court.replaceChildren(
-          ...COURT_LAYOUT.map((position) => {
-            const index = position - 1;
-            const player = team.player(lineup[index]);
-            const isCaptain = team.captainId === player.id;
-            const selected = picked === index;
-            const isServer = position === 1 && side === firstServer;
-            return h(
-              'button',
-              {
-                type: 'button',
-                class: cx('slot', selected && 'is-selected', isServer && 'is-server'),
-                'aria-pressed': selected ? 'true' : 'false',
-                'aria-label': `${team.name} position ${position}: ${player.label}`,
+          pie(
+            COURT_LAYOUT.map((position) => {
+              const index = position - 1;
+              const player = team.player(lineup[index]);
+              const isCaptain = team.captainId === player.id;
+              const selected = picked === index;
+              const isServer = position === 1 && side === firstServer;
+              return {
+                position,
+                interactive: true,
+                className: cx(selected && 'is-selected', isServer && 'is-server'),
+                attrs: { 'aria-pressed': selected ? 'true' : 'false', 'aria-label': `${team.name} position ${position}: ${player.label}` },
                 onClick: () => {
                   if (picked === null) picked = index;
                   else if (picked === index) picked = null;
@@ -287,13 +287,15 @@ export class LineupDialog {
                   }
                   draw();
                 },
-              },
-              h('span', { class: 'slot-pos' }, String(position)),
-              h('span', { class: cx('text-xl', 'bold', 'tabular', isCaptain && 'num-captain') }, String(player.number)),
-              player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null,
-              team.marks(player) ? h('span', { class: 'text-xs text-side bold' }, team.marks(player)) : null,
-            );
-          }),
+                body: [
+                  h('span', { class: 'slot-pos' }, String(position)),
+                  h('span', { class: cx('text-xl', 'bold', 'tabular', isCaptain && 'num-captain') }, String(player.number)),
+                  player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null,
+                  team.marks(player) ? h('span', { class: 'text-xs text-side bold' }, team.marks(player)) : null,
+                ],
+              };
+            }),
+          ),
         );
         const inLineup = new Set(lineup);
         const available = team.players.filter((p) => p.position !== 'L' && !inLineup.has(p.id)); // a libero never starts a set
@@ -359,7 +361,7 @@ export class LineupDialog {
         firstServer
           ? h('p', { class: 'text-sm bold' }, `${match.team(firstServer).name} serve first. ${sidesText}`)
           : null,
-        h('p', { class: 'text-xs text-muted' }, 'The court is laid out as on the floor: front row 4-3-2, back row 5-6-1. Position 1 is the server; the order runs 1 to 6 in rotation.'),
+        h('p', { class: 'text-xs text-muted' }, 'Each team is a pie of six slices seen from above, the net at the top: front row 4-3-2 above, back row 5-6-1 below. Position 1 is the server; the order runs 1 to 6 in rotation.'),
         ...sides.map(sideForm),
         h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Confirm lineup'),
       ),

@@ -1,0 +1,70 @@
+import { cx, h } from '../core/dom.js';
+
+/**
+ * A team's six positions as a pie of six slices, as seen from above the court: the net is at the
+ * top, so the front row (4, 3, 2) is the upper half and the back row (5, 6, 1) the lower half.
+ * Clockwise from the top left that is 4, 3, 2, 1, 6, 5, which is also the way a team rotates.
+ */
+export const PIE_ORDER = Object.freeze([4, 3, 2, 1, 6, 5]);
+
+/** Direction of each slice's middle, in degrees (0 = right, clockwise, because y points down). */
+const CENTER_ANGLE = Object.freeze({ 3: -90, 2: -30, 1: 30, 6: 90, 5: 150, 4: 210 });
+
+const point = (angle, radius) => {
+  const rad = (angle * Math.PI) / 180;
+  return [50 + radius * Math.cos(rad), 50 + radius * Math.sin(rad)];
+};
+
+/** The outline of one slice in percent of the pie: an apex near the middle and an arc along the rim, with a thin gap between slices. */
+function outline(position) {
+  const mid = CENTER_ANGLE[position];
+  const arc = [];
+  for (let i = 0; i <= 8; i += 1) arc.push(point(mid - 28.5 + (57 * i) / 8, 48.5));
+  return [point(mid, 1.8), ...arc];
+}
+
+/**
+ * Where a slice sits: its bounding box in percent of the pie (so the button is only as big as the
+ * slice, not the whole circle), the clip-path that cuts it to the wedge inside that box, and where
+ * its label goes inside the box.
+ */
+export function wedgeBox(position) {
+  const points = outline(position);
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  const [width, height] = [Math.max(...xs) - left, Math.max(...ys) - top];
+  const inside = ([x, y]) => `${(((x - left) / width) * 100).toFixed(2)}% ${(((y - top) / height) * 100).toFixed(2)}%`;
+  const [lx, ly] = point(CENTER_ANGLE[position], 31);
+  return {
+    box: `left:${left.toFixed(2)}%;top:${top.toFixed(2)}%;width:${width.toFixed(2)}%;height:${height.toFixed(2)}%`,
+    clip: `polygon(${points.map(inside).join(', ')})`,
+    label: `left:${(((lx - left) / width) * 100).toFixed(2)}%;top:${(((ly - top) / height) * 100).toFixed(2)}%`,
+  };
+}
+
+/**
+ * `slices`: [{ position, interactive, className, attrs, onClick, body }] in any order.
+ * An interactive slice is a button (tap to select / substitute); otherwise a plain div.
+ */
+export function pie(slices, attrs = {}) {
+  const ordered = PIE_ORDER.map((position) => slices.find((s) => s.position === position)).filter(Boolean);
+  return h(
+    'div',
+    { class: 'pie', ...attrs },
+    ...ordered.map((slice) => {
+      const { box, clip, label } = wedgeBox(slice.position);
+      const props = {
+        class: cx('slot', slice.className),
+        style: `${box};clip-path:${clip}`,
+        ...slice.attrs,
+        ...(slice.interactive ? { type: 'button', onClick: slice.onClick } : {}),
+      };
+      return h(
+        slice.interactive ? 'button' : 'div',
+        props,
+        h('span', { class: 'pie-label', style: label }, ...slice.body),
+      );
+    }),
+  );
+}

@@ -1,9 +1,10 @@
 import { Component } from '../core/Component.js';
 import { cx, h } from '../core/dom.js';
 import { COURT_LAYOUT } from '../models/constants.js';
+import { pie } from './Pie.js';
 
 /**
- * One team's six on-court players in volleyball layout (front 4-3-2, back 5-6-1).
+ * One team's six on-court players as a pie of six slices (front row 4-3-2 at the top, back row 5-6-1 below).
  * Pass `onSelect` to make slots tappable; the view decides what a tap means.
  */
 export class Court extends Component {
@@ -24,7 +25,6 @@ export class Court extends Component {
       const player = team.player(lineup[position - 1]);
       const badgeText = this.badge?.(player) ?? null;
       const selected = this.selection?.is(side, player.id);
-      const interactive = Boolean(this.onSelect) && state.isLive;
 
       const originalId = set.replacing?.[side]?.[player.id];
       const original = originalId ? team.player(originalId) : null;
@@ -42,25 +42,16 @@ export class Court extends Component {
         player.position === 'L' ? h('span', { class: 'slot-marks', title: 'Libero' }, 'L') : null,
       ];
       const isSubbing = subbing.has(player.id);
-      const className = cx(
-        'slot',
-        isSubbing && 'is-subbing',
-        selected && 'is-selected',
-        position === 1 && set.serving === side && 'is-server',
-      );
-
-      return interactive
-        ? h(
-            'button',
-            {
-              class: className,
-              'aria-pressed': selected ? 'true' : 'false',
-              'aria-label': `${player.label}, position ${position}`,
-              onClick: () => this.onSelect(side, player.id),
-            },
-            ...body,
-          )
-        : h('div', { class: className }, ...body);
+      const isServer = position === 1 && set.serving === side;
+      const interactive = Boolean(this.onSelect) && state.isLive;
+      return {
+        position,
+        interactive,
+        className: cx(isSubbing && 'is-subbing', selected && 'is-selected', isServer && 'is-server'),
+        attrs: interactive ? { 'aria-pressed': selected ? 'true' : 'false', 'aria-label': `${player.label}, position ${position}` } : {},
+        onClick: () => this.onSelect(side, player.id),
+        body,
+      };
     });
 
     return h(
@@ -72,7 +63,7 @@ export class Court extends Component {
         team.name,
         this.label ? h('span', { class: 'text-xs text-muted nowrap' }, this.label) : null,
       ),
-      h('div', { class: 'court' }, ...slots),
+      pie(slots, { 'aria-label': `${team.name} positions` }),
       this.footer,
     );
   }
