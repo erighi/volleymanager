@@ -2,6 +2,14 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.41.1
+
+- The pies are in the team colours: blue slices and rim for the home team, orange for the away team (the same in the lineup and on the court). A slice with a planned substitution is a deeper shade, the one you have tapped deeper still, and the server keeps its amber highlight.
+
+## 0.41.0
+
+- A team's six positions are now a pie of six slices instead of six boxes, both when you set the lineup and on the match Court. It is seen from above with the net at the top: the front row (4, 3, 2) is the upper half and the back row (5, 6, 1) the lower half, so going clockwise from the top left you read 4, 3, 2, 1, 6, 5, the way the team rotates. Each slice shows its position, the shirt number (the captain's circled), the name and the same markers as before (server, planned substitution, padlock, replaced-by, libero, scouting marks). Tapping a slice does what tapping a box did: in the lineup it picks the position to fill or swap, on the court it opens the substitution (or the coach's player sheet). The pie shrinks to fit the two courts side by side on a phone.
+
 ## 0.40.1
 
 - The coach gets the scoresheet too, once the match is over: the "Scoresheet" link appears in the coach's breadcrumbs when the match has finished (not before). It is always the scorer's official record, not the coach's own tally, so the coach and the scorer print the same sheet. If the scorer has not recorded the match on this device, the page says so instead of showing an empty sheet. The spectator still has none.
