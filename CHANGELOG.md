@@ -2,6 +2,26 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.40.1
+
+- The coach gets the scoresheet too, once the match is over: the "Scoresheet" link appears in the coach's breadcrumbs when the match has finished (not before). It is always the scorer's official record, not the coach's own tally, so the coach and the scorer print the same sheet. If the scorer has not recorded the match on this device, the page says so instead of showing an empty sheet. The spectator still has none.
+
+## 0.40.0
+
+- The scoresheet is now a page of its own in landscape, with a Print button. The breadcrumbs' "Scoresheet" link opens it (scorer only): the match and the sets table side by side on top, then one column per set with each team's lineup, point run, timeouts and substitutions. On a phone it scrolls sideways (or turn the phone); "Print" prints it on A4 landscape in black and white on a white page, without the app's bars and buttons, and it also saves as a PDF from the print dialog. It follows the record, so it stays current while the match runs.
+
+## 0.39.0
+
+- Scoresheet: the scorer's breadcrumbs now end with a "Scoresheet" link, always there, from before the toss to the end of the match. It opens a read-only sheet built from the record: the match (teams, rules, date, venue, referee, result), a table of the sets with points, times and totals, and for every set each team's starting lineup (positions I to VI), its point run (the points scored are filled in; tap-hold a point to see the score and time), its timeouts and its substitutions, each with the score at that moment. The coach and the spectator do not have it.
+
+## 0.38.0
+
+- The lineup is set on a court, the same for the scorer and the coach: each team is six position boxes where they stand (front row 4-3-2, back row 5-6-1) instead of six dropdowns. Tap a position, then a player from the bench to put them there, or tap a second position to swap the two. Position 1 is the server (marked when that team serves first), the captain's number is circled, and liberos are never offered. The coach's formation buttons and "Suggest lineup" fill the court the same way, and every box can still be changed by hand.
+
+## 0.37.0
+
+- Substituting works the same way for the scorer and the coach: tap the player's box on the court. The scorer's separate "Sub" button is gone; tapping a player opens the list of who can come on (the coach's tap also offers scouting and planning). A player who has already been swapped this set shows a padlock, and tapping them says so instead of showing an empty list.
+
 ## 0.36.1
 
 - Spectator: tournaments. The Spectator home lists the tournaments, and each opens a read-only page with the ruleset, teams, live standings and fixtures. Started fixtures have a "Watch" button that opens the board; fixtures not yet started say "Not started". There is no Start or Roster button and nothing to delete.

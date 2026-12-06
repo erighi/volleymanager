@@ -70,6 +70,47 @@ a.card:active { filter: brightness(1.15); }
   cursor: pointer;
 }
 .crumb-current { color: var(--side); font-weight: 700; }
+.crumb-sheet { margin-left: auto; padding-left: var(--s-3); font-weight: 600; }
+
+/* ---- scoresheet: a landscape page, on screen and on paper ---- */
+.sheet-wrap { overflow-x: auto; }
+.sheet { min-width: 64rem; }
+.sheet-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--s-4);
+  align-items: start;
+}
+.sheet-sets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: var(--s-3);
+  align-items: start;
+}
+@media print {
+  @page { size: A4 landscape; margin: 8mm; }
+  :root { color-scheme: light; }
+  body { background: #fff; color: #000; }
+  #notice, #version, .no-print { display: none !important; }
+  .sheet-wrap { overflow: visible; padding: 0; }
+  .sheet { min-width: 0; width: 100%; font-size: 0.85em; }
+  .sheet .card { break-inside: avoid; box-shadow: none; }
+  .pt-on { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+/* ---- scoresheet point run ---- */
+.pt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-sm);
+  font-size: var(--t-xs);
+}
+.pt-on { background: var(--side); border-color: var(--side); color: #fff; font-weight: 700; }
+.pt-off { color: var(--c-muted); }
 
 /* ---- pips (timeouts / subs used) ---- */
 .pip {
