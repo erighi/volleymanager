@@ -151,9 +151,6 @@ export class ScoreSheet extends Component {
     const { match } = this;
     const { state, config } = match;
     const entries = state.log.filter((e) => e.set === set.number);
-    const status = set.winner ? `${this.#name(set.winner)} won` : state.decided?.set === set.number ? 'Decided, to be confirmed' : 'In progress';
-    const recap = state.setRecap(set.number);
-    const duration = recap.durationMs == null ? '' : ` · ${Math.max(1, Math.round(recap.durationMs / 60000))} min`;
     return h(
       'section',
       { class: cx('flex col gap-3 card', last && 'sheet-set-last'), 'aria-label': `Set ${set.number}` },
@@ -164,8 +161,6 @@ export class ScoreSheet extends Component {
         h('span', {}, `Start ${clockTime(set.startedAt) || '–'}`),
         h('span', {}, `End ${clockTime(set.endedAt) || '–'}`),
       ),
-      h('span', { class: 'text-sm tabular bold text-center' }, `${this.#name('home')} ${set.score.home}–${set.score.away} ${this.#name('away')}${duration}`),
-      h('span', { class: 'text-xs text-muted text-center' }, `${status} · first serve ${this.#name(set.firstServer)} · ${this.#name(set.left)} on the left at the start`),
       h(
         'div',
         { class: 'sheet-teams' },
@@ -175,6 +170,13 @@ export class ScoreSheet extends Component {
   }
 
   /** A team's start lineup, its point run, its timeouts and its substitutions in this set. */
+  /** The score of a log entry as [this team, the other team], or null without an entry. */
+  #scoreFor(side, entry) {
+    if (!entry) return null;
+    const [home, away] = entry.score.split('–');
+    return side === 'home' ? [home, away] : [away, home];
+  }
+
   /** A box split in two around a colon: the requesting team's score on the left, the other team's on the right. */
   #subCell(score) {
     return h('span', { class: 'sheet-sub-cell tabular' }, h('span', { class: 'text-right' }, score?.[0] ?? ''), h('span', { class: 'text-center' }, ':'), h('span', { class: 'text-left' }, score?.[1] ?? ''));
@@ -192,8 +194,7 @@ export class ScoreSheet extends Component {
       const i = box.get(event?.outId);
       if (i == null) continue;
       box.set(event.inId, i);
-      const [home, away] = entry.score.split('–');
-      marks[i].push(side === 'home' ? [home, away] : [away, home]);
+      marks[i].push(this.#scoreFor(side, entry));
     }
     return marks;
   }
@@ -234,16 +235,17 @@ export class ScoreSheet extends Component {
         ),
       ),
       h('div', { class: 'flex wrap gap-1', 'aria-label': 'Points' }, ...run),
-      timeouts.length
-        ? h('span', { class: 'text-xs' }, h('span', { class: 'text-muted' }, 'Timeouts '), timeouts.map((e) => `at ${e.score}`).join(' · '))
-        : null,
-      subs.length
-        ? h(
-            'div',
-            { class: 'flex col gap-1' },
-            subs.map((e) => h('span', { class: 'text-xs' }, h('span', { class: 'tabular text-muted' }, `${e.score} `), e.text.replace(`${team.name}: `, ''))),
-          )
-        : null,
+      h(
+        'div',
+        { class: 'grid cols-6 gap-1 text-center', 'aria-label': 'Timeouts' },
+        ...[0, 1, 2, 3, 4].map(() => h('span', {})),
+        h(
+          'span',
+          { class: 'flex col text-xs' },
+          h('span', { class: 'text-muted' }, 'Timeouts'),
+          h('span', { class: 'sheet-subs' }, [0, 1].map((n) => this.#subCell(this.#scoreFor(side, timeouts[n])))),
+        ),
+      ),
     );
   }
 }
