@@ -81,6 +81,8 @@ a.card:active { filter: brightness(1.15); }
   gap: var(--s-4);
   align-items: start;
 }
+.sheet-setstats { width: 100%; margin-top: var(--s-4); border-collapse: collapse; table-layout: fixed; font-size: 0.8rem; }
+.sheet-setstats th, .sheet-setstats td { border: 1px solid var(--border, currentColor); padding: 0.15rem 0.2rem; height: 1.6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-roster { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.8rem; }
 .sheet-roster th, .sheet-roster td { border: 1px solid var(--border, currentColor); padding: 0.15rem 0.3rem; height: 1.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-col-num { width: 2.2rem; }
@@ -110,6 +112,11 @@ a.card:active { filter: brightness(1.15); }
   border: 1px solid var(--c-muted);
   font-size: var(--t-xs);
 }
+.sheet-signatures { table-layout: fixed; }
+.sheet-signatures .sheet-signbox { position: relative; height: 3.5rem; }
+.sheet-spacer { visibility: hidden; }
+.sheet-timeouts { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.sheet-timeouts .sheet-sub-cell { min-height: 1.6rem; }
 .sheet-numbered {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -120,6 +127,28 @@ a.card:active { filter: brightness(1.15); }
   position: relative;
   min-height: 1.6rem;
   border: 1px solid var(--c-muted);
+}
+.sheet-serve-dot {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sheet-served {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--t-xs);
+  font-weight: 600;
+}
+.sheet-crossed {
+  background: linear-gradient(to top right, transparent calc(50% - 1px), var(--c-muted) 50%, transparent calc(50% + 1px)),
+    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--c-muted) 50%, transparent calc(50% + 1px));
 }
 .sheet-watermark {
   position: absolute;
@@ -145,7 +174,6 @@ a.card:active { filter: brightness(1.15); }
   .sheet { min-width: 0; width: 100%; font-size: 0.85em; }
   .sheet-body { grid-template-columns: minmax(0, 1fr) 20rem; }
   .sheet .card { break-inside: avoid; box-shadow: none; }
-  .pt-on { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
 /* ---- scoresheet: the recap strip across the top ---- */
@@ -168,19 +196,6 @@ a.card:active { filter: brightness(1.15); }
 .sheet-logo { display: block; max-width: 100%; max-height: 4rem; margin: 0 auto var(--s-1); object-fit: contain; }
 .logo-preview { width: 3.5rem; height: 3.5rem; object-fit: contain; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: #fff; }
 
-/* ---- scoresheet point run ---- */
-.pt {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.6rem;
-  height: 1.6rem;
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-sm);
-  font-size: var(--t-xs);
-}
-.pt-on { background: var(--side); border-color: var(--side); color: #fff; font-weight: 700; }
-.pt-off { color: var(--c-muted); }
 
 /* ---- pips (timeouts / subs used) ---- */
 .pip {

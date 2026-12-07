@@ -2,6 +2,26 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.61.0
+
+- Scoresheet: a signatures table under the set totals. A title row "SIGNATURES AFTER MATCH", then two boxes with a "Captain" watermark in the top left corner (one per team), then three boxes: 1st Referee, 2nd Referee and Scorer.
+
+## 0.60.0
+
+- Scoresheet: a second table under the team roster, with the totals of each set: Subs | TO | Points | Set | Points | TO | Subs (home team on the left, away team on the right, as in the roster table). There is a line for every set the rules allow, and the middle cell reads Set 1, Set 2 ... A line is filled in (substitutions, timeouts and points of each team) when the set is confirmed.
+
+## 0.59.0
+
+- Scoresheet: the two timeout boxes moved down, level with the first two rows of the numbered serve boxes (same height), in the T/O column to the right of the VI player.
+
+## 0.58.0
+
+- Scoresheet: the row of score markers (1, 2, 3 ... up to the set target) at the bottom of each team block is gone.
+
+## 0.57.0
+
+- Scoresheet: the numbered boxes now track the service. At the start of a set a small dot sits at the bottom left of box 1 of position I for the team serving first; the other team's box 1 of position I is crossed out. When the serving team loses the rally, the dotted box takes that team's score and, at the same time, a dot appears in the next server's box for the other team (the player who rotates in to serve). Turns go I, II ... VI, then back to position I in box 2, and so on; the team that received first starts with position II, box 1. It follows the record, so undo takes it back.
+
 ## 0.56.0
 
 - Scoresheet: the two timeout boxes now sit just to the right of the VI player's substitution boxes, on the same lines, for both teams (labelled T/O), instead of on a row of their own below the point run.
