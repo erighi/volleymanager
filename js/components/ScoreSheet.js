@@ -282,42 +282,92 @@ export class ScoreSheet extends Component {
     return h('span', { class: 'sheet-sub-cell tabular' }, h('span', { class: 'text-right' }, score?.[0] ?? ''), h('span', { class: 'text-center' }, ':'), h('span', { class: 'text-left' }, score?.[1] ?? ''));
   }
 
+  /** S and R, one above the other: S is ticked for the team that served first in the set, R for the one that received. */
+  #service(set, side) {
+    const serving = set.firstServer === side;
+    const radio = (letter, checked) =>
+      h(
+        'label',
+        { class: 'flex items-center gap-1 text-xs bold' },
+        // read-only: a click changes nothing, the sheet follows the record
+        h('input', { type: 'radio', name: `service-${set.number}-${side}`, value: letter, checked, 'aria-label': letter === 'S' ? 'Serving' : 'Receiving', onClick: (e) => e.preventDefault() }),
+        letter,
+      );
+    return h('span', { class: 'sheet-service flex col', 'aria-label': 'Service at the start of the set' }, radio('S', serving), radio('R', !serving));
+  }
+
+  /**
+   * The points column: 1 to the set's target (and beyond when the set goes on) in columns of eight, each number
+   * crossed out as soon as the point has been awarded.
+   */
+  #points(set, side) {
+    const { config, state } = this.match;
+    const sets = Math.max(config.bestOf ?? 0, state.sets.length);
+    const target = Math.max(0, ...Array.from({ length: sets }, (_, i) => config.targetFor(i + 1) ?? 0));
+    const count = Math.ceil(Math.max(target, set.score[side]) / 8) * 8;
+    return h(
+      'span',
+      { class: 'sheet-points', 'aria-label': 'Points column' },
+      h(
+        'span',
+        { class: 'sheet-points-grid tabular', style: `grid-template-columns: repeat(${count / 8}, minmax(0, 1fr))` },
+        Array.from({ length: count }, (_, i) =>
+          h('span', { class: cx('sheet-point', i + 1 <= set.score[side] && 'sheet-slash', i + 1 >= 21 && 'sheet-point-high') }, h('span', {}, String(i + 1))),
+        ),
+      ),
+      h('span', { class: 'sheet-points-title' }, 'POINTS'),
+    );
+  }
+
+  /** The box under a starting player's number: the number of the player who came in for him. */
+  #substitute(number) {
+    return h('span', { class: 'sheet-in', 'aria-label': 'Substitute' }, number == null ? null : h('span', { class: 'tabular' }, String(number)));
+  }
+
   /**
    * For each starting position, the score at each substitution made in that box
    * (the player coming in, then the pair swapping back): [[mine, theirs], ...], two at most.
    */
   #subScores(set, side, subs) {
     const marks = Array.from({ length: 6 }, () => []);
+    const ins = Array(6).fill(null); // who first replaced the starter of each position
     const box = new Map(set.startLineups[side].map((id, i) => [id, i]));
     for (const entry of subs) {
       const event = this.match.events.find((e) => e.id === entry.id);
       const i = box.get(event?.outId);
       if (i == null) continue;
       box.set(event.inId, i);
+      ins[i] ??= event.inId;
       marks[i].push(this.#scoreFor(side, entry));
     }
-    return marks;
+    return { marks, ins };
   }
 
   #team(set, side, entries) {
     const team = this.match.team(side);
     const timeouts = entries.filter((e) => e.type === 'timeout' && e.side === side);
     const subs = entries.filter((e) => e.type === 'sub' && e.side === side);
-    const marks = this.#subScores(set, side, subs);
+    const { marks, ins } = this.#subScores(set, side, subs);
     const serves = this.#serves(set, side, entries);
     return h(
       'div',
       { class: `side-${side} flex col gap-2 border-t pt-2`, 'aria-label': `${team.name} in set ${set.number}` },
-      h('span', { class: 'text-sm bold text-side' }, team.name),
       h(
         'div',
-        { class: 'grid cols-7 gap-1 text-center', 'aria-label': 'Starting lineup' },
+        { class: 'flex items-center justify-between gap-2' },
+        h('span', { class: 'text-sm bold text-side' }, team.name),
+        this.#service(set, side),
+      ),
+      h(
+        'div',
+        { class: 'sheet-lineup grid gap-1 text-center', 'aria-label': 'Starting lineup' },
         set.startLineups[side].flatMap((id, i) => {
           const position = h(
             'span',
             { class: 'flex col text-xs' },
             h('span', { class: 'text-muted' }, ROMAN[i]),
             h('span', { class: 'bold tabular text-sm' }, String(team.player(id)?.number ?? '?')),
+            this.#substitute(ins[i] ? team.player(ins[i])?.number : null),
             h('span', { class: 'sheet-subs', 'aria-label': 'Substitution scores' }, [0, 1].map((n) => this.#subCell(marks[i][n]))),
             this.#numbered(serves.get(i)),
           );
@@ -325,12 +375,15 @@ export class ScoreSheet extends Component {
           if (i < 5) return [position];
           const timeoutBoxes = h(
             'div',
-            { class: 'flex col text-xs', 'aria-label': 'Timeouts' },
-            h('span', { class: 'text-muted', title: 'Timeouts' }, 'T/O'),
-            h('span', { class: 'text-sm' }, '\u00a0'),
-            // an invisible copy of the substitution boxes keeps the timeouts level with the numbered boxes below them
-            h('span', { class: 'sheet-subs sheet-spacer', 'aria-hidden': 'true' }, [0, 1].map(() => this.#subCell(null))),
-            h('span', { class: 'sheet-timeouts' }, [0, 1].map((n) => this.#subCell(this.#scoreFor(side, timeouts[n])))),
+            { class: 'sheet-right flex col text-xs', 'aria-label': 'Timeouts' },
+            // the points take all the room above the timeouts, which stay level with the lowest rows of the serve boxes
+            this.#points(set, side),
+            h(
+              'span',
+              { class: 'sheet-timeouts' },
+              h('span', { class: 'sheet-to-label text-muted', title: 'Timeouts' }, 'T'),
+              [0, 1].map((n) => this.#subCell(this.#scoreFor(side, timeouts[n]))),
+            ),
           );
           return [position, timeoutBoxes];
         }),
