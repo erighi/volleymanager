@@ -33,7 +33,6 @@ export class ScoreSheet extends Component {
         h(
           'div',
           { class: 'sheet-main flex col gap-4' },
-          h('div', { class: 'sheet-top' }, this.#header(), this.#summary()),
           this.#sets(),
           this.#notes(),
         ),
@@ -107,74 +106,6 @@ export class ScoreSheet extends Component {
     return this.match.team(side).name;
   }
 
-  #line(label, value) {
-    return h(
-      'div',
-      { class: 'flex items-center justify-between gap-3 py-1 border-b' },
-      h('span', { class: 'text-sm text-muted' }, label),
-      h('span', { class: 'text-sm bold text-right' }, value),
-    );
-  }
-
-  /** Teams, rules, date, venue, referee, and the result so far. */
-  #header() {
-    const { match } = this;
-    const { state, details, config } = match;
-    const result =
-      state.status === 'finished'
-        ? `${this.#name(state.winner)} won ${state.setsWon[state.winner]}–${state.setsWon[SIDES.find((s) => s !== state.winner)]}`
-        : state.status === 'awaiting_end'
-          ? 'Decided, waiting for the scorer to confirm'
-          : state.current
-            ? `In progress · sets ${state.setsWon.home}–${state.setsWon.away}`
-          : 'Not started';
-    return h(
-      'section',
-      { class: 'flex col' },
-      h('h3', { class: 'text-sm upper text-muted bold pb-1' }, 'Match'),
-      this.#line('Teams', `${this.#name('home')} vs ${this.#name('away')}`),
-      this.#line('Rules', config.name),
-      details.dateLabel ? this.#line('When', details.dateLabel) : null,
-      details.refereeLabel ? this.#line('Referee', details.refereeLabel) : null,
-      this.#line('Result', result),
-    );
-  }
-
-  /** One row per set: points, time, duration; and the totals. */
-  #summary() {
-    const { state } = this.match;
-    if (!state.sets.length) return null;
-    const total = state.totalPoints();
-    const cell = (text, extra = '') => h('td', { class: extra }, text);
-    return h(
-      'section',
-      { class: 'flex col gap-2 overflow-auto' },
-      h('h3', { class: 'text-sm upper text-muted bold' }, 'Sets'),
-      h(
-        'table',
-        { class: 'table text-sm tabular' },
-        h('thead', {}, h('tr', {}, ...['Set', this.#name('home'), this.#name('away'), 'Time'].map((label) => h('th', {}, label)))),
-        h(
-          'tbody',
-          {},
-          state.sets.map((set) => {
-            const recap = state.setRecap(set.number);
-            const minutes = recap.durationMs == null ? '' : ` · ${Math.max(1, Math.round(recap.durationMs / 60000))} min`;
-            return h(
-              'tr',
-              {},
-              cell(String(set.number)),
-              cell(String(set.score.home), set.winner === 'home' ? 'bold' : ''),
-              cell(String(set.score.away), set.winner === 'away' ? 'bold' : ''),
-              cell(`${clockTime(set.startedAt) || '–'}–${clockTime(set.endedAt) || '…'}${minutes}`),
-            );
-          }),
-          h('tr', { class: 'is-leader' }, cell('Total'), cell(String(total.home)), cell(String(total.away)), cell('')),
-        ),
-      ),
-    );
-  }
-
   /** The notes kept on the match, in the order they were made. */
   #notes() {
     const notes = this.match.state.log.filter((e) => e.type === 'note');
@@ -221,17 +152,20 @@ export class ScoreSheet extends Component {
     const { state, config } = match;
     const entries = state.log.filter((e) => e.set === set.number);
     const status = set.winner ? `${this.#name(set.winner)} won` : state.decided?.set === set.number ? 'Decided, to be confirmed' : 'In progress';
+    const recap = state.setRecap(set.number);
+    const duration = recap.durationMs == null ? '' : ` · ${Math.max(1, Math.round(recap.durationMs / 60000))} min`;
     return h(
       'section',
       { class: cx('flex col gap-3 card', last && 'sheet-set-last'), 'aria-label': `Set ${set.number}` },
+      h('h3', { class: 'bold text-center' }, `Set ${set.number}`),
       h(
         'div',
-        { class: 'flex items-center justify-between gap-2' },
-        h('h3', { class: 'bold' }, `Set ${set.number}`),
-        h('span', { class: 'text-sm tabular bold' }, `${set.score.home}–${set.score.away}`),
+        { class: 'flex items-center justify-between gap-2 text-sm tabular' },
+        h('span', {}, `Start ${clockTime(set.startedAt) || '–'}`),
+        h('span', {}, `End ${clockTime(set.endedAt) || '–'}`),
       ),
-      h('span', { class: 'text-xs tabular' }, `Start ${clockTime(set.startedAt) || '–'} · End ${clockTime(set.endedAt) || '–'}`),
-      h('span', { class: 'text-xs text-muted' }, `${status} · first serve ${this.#name(set.firstServer)} · ${this.#name(set.left)} on the left at the start`),
+      h('span', { class: 'text-sm tabular bold text-center' }, `${this.#name('home')} ${set.score.home}–${set.score.away} ${this.#name('away')}${duration}`),
+      h('span', { class: 'text-xs text-muted text-center' }, `${status} · first serve ${this.#name(set.firstServer)} · ${this.#name(set.left)} on the left at the start`),
       h(
         'div',
         { class: 'sheet-teams' },
@@ -241,6 +175,29 @@ export class ScoreSheet extends Component {
   }
 
   /** A team's start lineup, its point run, its timeouts and its substitutions in this set. */
+  /** A box split in two around a colon: the requesting team's score on the left, the other team's on the right. */
+  #subCell(score) {
+    return h('span', { class: 'sheet-sub-cell tabular' }, h('span', { class: 'text-right' }, score?.[0] ?? ''), h('span', { class: 'text-center' }, ':'), h('span', { class: 'text-left' }, score?.[1] ?? ''));
+  }
+
+  /**
+   * For each starting position, the score at each substitution made in that box
+   * (the player coming in, then the pair swapping back): [[mine, theirs], ...], two at most.
+   */
+  #subScores(set, side, subs) {
+    const marks = Array.from({ length: 6 }, () => []);
+    const box = new Map(set.startLineups[side].map((id, i) => [id, i]));
+    for (const entry of subs) {
+      const event = this.match.events.find((e) => e.id === entry.id);
+      const i = box.get(event?.outId);
+      if (i == null) continue;
+      box.set(event.inId, i);
+      const [home, away] = entry.score.split('–');
+      marks[i].push(side === 'home' ? [home, away] : [away, home]);
+    }
+    return marks;
+  }
+
   #team(set, side, entries, target) {
     const team = this.match.team(side);
     const scored = entries.filter((e) => e.type === 'point' && e.side === side);
@@ -258,6 +215,7 @@ export class ScoreSheet extends Component {
     });
     const timeouts = entries.filter((e) => e.type === 'timeout' && e.side === side);
     const subs = entries.filter((e) => e.type === 'sub' && e.side === side);
+    const marks = this.#subScores(set, side, subs);
     return h(
       'div',
       { class: `side-${side} flex col gap-2 border-t pt-2`, 'aria-label': `${team.name} in set ${set.number}` },
@@ -271,6 +229,7 @@ export class ScoreSheet extends Component {
             { class: 'flex col text-xs' },
             h('span', { class: 'text-muted' }, ROMAN[i]),
             h('span', { class: 'bold tabular text-sm' }, String(team.player(id)?.number ?? '?')),
+            h('span', { class: 'sheet-subs', 'aria-label': 'Substitution scores' }, [0, 1].map((n) => this.#subCell(marks[i][n]))),
           ),
         ),
       ),
