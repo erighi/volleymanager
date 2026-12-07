@@ -1,106 +1,31 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Volleyball Scout</title>
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#0e6b73">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="VB Scout">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap">
-<link rel="stylesheet" href="css/app.css?v=1.66.22">
-<link rel="stylesheet" href="css/sheet.css?v=1.66.22">
-</head>
-<body>
-<main id="app"></main>
-<nav id="mainnav" aria-label="Sections"><button id="t-teams" onclick="Coach.go('teams')">Teams</button><button id="t-matches" onclick="Coach.go('matches')">Matches</button><button id="t-stats" onclick="Coach.go('stats')">Stats</button><button id="t-settings" onclick="Coach.go('settings')">Settings</button></nav>
-<script src="src/base/Pending.js?v=1.66.22"></script>
-<script src="src/base/Html.js?v=1.66.22"></script>
-<script src="src/base/Fmt.js?v=1.66.22"></script>
-<script src="src/domain/Player.js?v=1.66.22"></script>
-<script src="src/domain/Team.js?v=1.66.22"></script>
-<script src="src/domain/TeamBook.js?v=1.66.22"></script>
-<script src="src/domain/Roster.js?v=1.66.22"></script>
-<script src="src/domain/RuleSet.js?v=1.66.22"></script>
-<script src="src/domain/RuleBook.js?v=1.66.22"></script>
-<script src="src/domain/Tournament.js?v=1.66.22"></script>
-<script src="src/domain/TournamentBook.js?v=1.66.22"></script>
-<script src="src/domain/Match.js?v=1.66.22"></script>
-<script src="src/domain/SetPlay.js?v=1.66.22"></script>
-<script src="src/domain/Lineup.js?v=1.66.22"></script>
-<script src="src/domain/Rotation.js?v=1.66.22"></script>
-<script src="src/domain/SubstitutionRules.js?v=1.66.22"></script>
-<script src="src/domain/TimeoutRules.js?v=1.66.22"></script>
-<script src="src/domain/Captaincy.js?v=1.66.22"></script>
-<script src="src/domain/CourtSides.js?v=1.66.22"></script>
-<script src="src/domain/ActionLog.js?v=1.66.22"></script>
-<script src="src/domain/ScoutStats.js?v=1.66.22"></script>
-<script src="src/infra/Store.js?v=1.66.22"></script>
-<script src="src/infra/Backup.js?v=1.66.22"></script>
-<script src="src/infra/Settings.js?v=1.66.22"></script>
-<script src="src/infra/Theme.js?v=1.66.22"></script>
-<script src="src/infra/Feedback.js?v=1.66.22"></script>
-<script src="src/infra/Organiser.js?v=1.66.22"></script>
-<script src="src/ui/PieView.js?v=1.66.22"></script>
-<script src="src/ui/SignaturePad.js?v=1.66.22"></script>
-<script src="src/ui/Crumbs.js?v=1.66.22"></script>
-<script src="src/ui/TacticalBoard.js?v=1.66.22"></script>
-<script src="src/ui/Scoresheet.js?v=1.66.22"></script>
-<script src="src/ui/RuleEditor.js?v=1.66.22"></script>
-<script src="src/ui/SettingsPage.js?v=1.66.22"></script>
-<script src="src/views/Screen.js?v=1.66.22"></script>
-<script src="src/views/View.js?v=1.66.22"></script>
-<script src="src/views/CoachView.js?v=1.66.22"></script>
-<script src="src/views/CoachActions.js?v=1.66.22"></script>
-<script src="src/views/ScoreForms.js?v=1.66.22"></script>
-<script src="src/views/ScoreSteps.js?v=1.66.22"></script>
-<script src="src/views/ScoreLineup.js?v=1.66.22"></script>
-<script src="src/views/ScoreOutput.js?v=1.66.22"></script>
-<script src="src/views/ScorerView.js?v=1.66.22"></script>
-<script src="src/app/Library.js?v=1.66.22"></script>
-<script src="src/app/UiState.js?v=1.66.22"></script>
-<script src="src/app/Router.js?v=1.66.22"></script>
-<script src="src/app/App.js?v=1.66.22"></script>
-<script src="src/legacy/for-UiState.js?v=1.66.22"></script>
-<script src="src/legacy/for-ScoutStats.js?v=1.66.22"></script>
-<script src="src/legacy/for-Store.js?v=1.66.22"></script>
-<script src="src/legacy/for-CoachView.js?v=1.66.22"></script>
-<script src="src/legacy/for-Player.js?v=1.66.22"></script>
-<script src="src/legacy/for-Theme.js?v=1.66.22"></script>
-<script src="src/legacy/for-TeamBook.js?v=1.66.22"></script>
-<script src="src/legacy/for-Team.js?v=1.66.22"></script>
-<script src="src/legacy/for-Fmt.js?v=1.66.22"></script>
-<script src="src/legacy/for-SubstitutionRules.js?v=1.66.22"></script>
-<script src="src/legacy/for-SetPlay.js?v=1.66.22"></script>
-<script src="src/legacy/for-Html.js?v=1.66.22"></script>
-<script src="src/legacy/for-PieView.js?v=1.66.22"></script>
-<script src="src/legacy/for-RuleBook.js?v=1.66.22"></script>
-<script src="src/legacy/for-RuleSet.js?v=1.66.22"></script>
-<script src="src/legacy/for-TimeoutRules.js?v=1.66.22"></script>
-<script src="src/legacy/for-TacticalBoard.js?v=1.66.22"></script>
-<script src="src/legacy/for-Roster.js?v=1.66.22"></script>
-<script src="src/legacy/for-Match.js?v=1.66.22"></script>
-<script src="src/legacy/for-Rotation.js?v=1.66.22"></script>
-<script src="src/legacy/for-Lineup.js?v=1.66.22"></script>
-<script src="src/legacy/for-Tournament.js?v=1.66.22"></script>
-<script src="src/legacy/for-TournamentBook.js?v=1.66.22"></script>
-<script src="src/legacy/for-Settings.js?v=1.66.22"></script>
-<script src="src/legacy/for-SettingsPage.js?v=1.66.22"></script>
-<script src="src/legacy/for-Backup.js?v=1.66.22"></script>
-<script src="src/legacy/for-RuleEditor.js?v=1.66.22"></script>
-<script src="src/legacy/for-App.js?v=1.66.22"></script>
-<script src="src/legacy/for-Feedback.js?v=1.66.22"></script>
-<script src="src/legacy/for-SignaturePad.js?v=1.66.22"></script>
-<script src="src/legacy/for-ScorerView.js?v=1.66.22"></script>
-<script src="src/legacy/for-CourtSides.js?v=1.66.22"></script>
-<script src="src/legacy/for-Crumbs.js?v=1.66.22"></script>
-<script src="src/legacy/for-Captaincy.js?v=1.66.22"></script>
-<script src="src/legacy/for-ActionLog.js?v=1.66.22"></script>
-<script src="src/legacy/for-Organiser.js?v=1.66.22"></script>
-<script src="src/legacy/for-Scoresheet.js?v=1.66.22"></script>
-<script>App.start();</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Volley Keeper</title>
+    <meta name="description" content="Offline volleyball scoring, coaching and tournaments." />
+    <meta name="theme-color" content="#0d1117" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <script>
+      /* Apply saved theme and view type before first paint (no flash). Mirrors Settings.apply(). */
+      try {
+        var saved = JSON.parse(localStorage.getItem('vk.settings') || '{}');
+        if (saved.theme === 'light' || saved.theme === 'dark') document.documentElement.dataset.theme = saved.theme;
+        document.documentElement.dataset.view = saved.viewType === 'compact' ? 'compact' : 'standard';
+      } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="css/app.css" />
+  </head>
+  <body>
+    <div id="notice"></div>
+    <div id="app"></div>
+    <footer id="version"></footer>
+    <noscript>Volley Keeper needs JavaScript.</noscript>
+    <script type="module" src="js/main.js"></script>
+  </body>
 </html>
