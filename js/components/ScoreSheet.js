@@ -170,6 +170,15 @@ export class ScoreSheet extends Component {
   }
 
   /** A team's start lineup, its point run, its timeouts and its substitutions in this set. */
+  /** Six empty boxes in two columns (1 3 5 on the left, 2 4 6 on the right), each with its number as a watermark in the top left corner. */
+  #numbered() {
+    return h(
+      'span',
+      { class: 'sheet-numbered', 'aria-label': 'Numbered boxes' },
+      [1, 2, 3, 4, 5, 6].map((n) => h('span', { class: 'sheet-numbered-cell' }, h('span', { class: 'sheet-watermark' }, String(n)))),
+    );
+  }
+
   /** The score of a log entry as [this team, the other team], or null without an entry. */
   #scoreFor(side, entry) {
     if (!entry) return null;
@@ -223,29 +232,29 @@ export class ScoreSheet extends Component {
       h('span', { class: 'text-sm bold text-side' }, team.name),
       h(
         'div',
-        { class: 'grid cols-6 gap-1 text-center', 'aria-label': 'Starting lineup' },
-        set.startLineups[side].map((id, i) =>
-          h(
+        { class: 'grid cols-7 gap-1 text-center', 'aria-label': 'Starting lineup' },
+        set.startLineups[side].flatMap((id, i) => {
+          const position = h(
             'span',
             { class: 'flex col text-xs' },
             h('span', { class: 'text-muted' }, ROMAN[i]),
             h('span', { class: 'bold tabular text-sm' }, String(team.player(id)?.number ?? '?')),
             h('span', { class: 'sheet-subs', 'aria-label': 'Substitution scores' }, [0, 1].map((n) => this.#subCell(marks[i][n]))),
-          ),
-        ),
+            this.#numbered(),
+          );
+          // the timeouts sit in their own column, just right of the VI player's substitution boxes
+          if (i < 5) return [position];
+          const timeoutBoxes = h(
+            'div',
+            { class: 'flex col text-xs', 'aria-label': 'Timeouts' },
+            h('span', { class: 'text-muted', title: 'Timeouts' }, 'T/O'),
+            h('span', { class: 'text-sm' }, '\u00a0'),
+            h('span', { class: 'sheet-subs' }, [0, 1].map((n) => this.#subCell(this.#scoreFor(side, timeouts[n])))),
+          );
+          return [position, timeoutBoxes];
+        }),
       ),
       h('div', { class: 'flex wrap gap-1', 'aria-label': 'Points' }, ...run),
-      h(
-        'div',
-        { class: 'grid cols-6 gap-1 text-center', 'aria-label': 'Timeouts' },
-        ...[0, 1, 2, 3, 4].map(() => h('span', {})),
-        h(
-          'span',
-          { class: 'flex col text-xs' },
-          h('span', { class: 'text-muted' }, 'Timeouts'),
-          h('span', { class: 'sheet-subs' }, [0, 1].map((n) => this.#subCell(this.#scoreFor(side, timeouts[n])))),
-        ),
-      ),
     );
   }
 }
