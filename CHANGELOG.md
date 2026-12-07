@@ -2,6 +2,14 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.47.0
+
+- Scoresheet: prints on A3 landscape. Sets are stacked one under the other, and inside each set the two teams sit side by side in court order: the team on the left of the court at the start of the set is on the left, the other on the right (it follows the side changes between sets).
+
+## 0.46.0
+
+- Scoresheet: each set's box now shows its start and end time (the end appears once the set is confirmed). A roster table sits on the right of the sheet: 4 columns by 18 rows with the team names, the headers, twelve player rows per team (left empty when a team has fewer players), a Liberos row, two libero rows and two signature boxes for the captain or coach. The captain is marked (C).
+
 ## 0.45.0
 
 - Scorer: a set is now recorded when you acknowledge the end-of-set popup, like the match. The last point of a set shows the set recap with "Confirm end of set" (and "Not yet"). Until you confirm, the set is not recorded: the sets tally has not moved, the scoreboard says "To confirm", a "Set decided" banner offers "Review and end the set" and "Undo last action", no more points can be added, and the scoresheet's set box says "Decided, to be confirmed" with no end time. Confirming records the winner and the sets tally, and the set's end time is the time of the last point awarded. The deciding set shows one popup, the match recap, and confirming it records the set and the match together. Scorer matches created before this version keep closing their sets by themselves.

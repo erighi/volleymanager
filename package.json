@@ -1,6 +1,6 @@
 {
   "name": "volley-keeper",
-  "version": "0.45.0",
+  "version": "0.47.0",
   "private": true,
   "type": "module",
   "description": "Offline-first PWA for scoring and coaching volleyball matches and tournaments",

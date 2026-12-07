@@ -81,19 +81,43 @@ a.card:active { filter: brightness(1.15); }
   gap: var(--s-4);
   align-items: start;
 }
+.sheet-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24rem;
+  gap: var(--s-4);
+  align-items: start;
+}
+.sheet-roster { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.8rem; }
+.sheet-roster th, .sheet-roster td { border: 1px solid var(--border, currentColor); padding: 0.15rem 0.3rem; height: 1.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-col-num { width: 2.2rem; }
+.sheet-num { text-align: center; }
+.sheet-team { font-weight: 700; text-align: center; }
+.sheet-sub { font-weight: 600; text-align: center; }
+.sheet-sign { height: 4rem; vertical-align: top; }
+.sheet-main { min-width: 0; }
+.sheet-side { min-width: 0; }
+.sheet-player td { height: 1.5rem; }
+.sheet-libero td { height: 1.5rem; }
+.sheet-teams {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+  align-items: start;
+}
 .sheet-sets {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
   align-items: start;
 }
 @media print {
-  @page { size: A4 landscape; margin: 8mm; }
+  @page { size: A3 landscape; margin: 8mm; }
   :root { color-scheme: light; }
   body { background: #fff; color: #000; }
   #notice, #version, .no-print { display: none !important; }
   .sheet-wrap { overflow: visible; padding: 0; }
   .sheet { min-width: 0; width: 100%; font-size: 0.85em; }
+  .sheet-body { grid-template-columns: minmax(0, 1fr) 20rem; }
   .sheet .card { break-inside: avoid; box-shadow: none; }
   .pt-on { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
