@@ -2,6 +2,18 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.53.0
+
+- Scoresheet: the substitution recap list at the bottom of each team block is gone; substitutions are recorded in the boxes under the player numbers.
+
+## 0.52.0
+
+- Scoresheet: the set box no longer has the middle lines (team names with the score and duration, and the status with first serve). It is the set number, start and end time, then the two teams.
+
+## 0.51.0
+
+- Scoresheet: timeouts are recorded in two boxes of the same format as the substitutions (a centred colon, the team that called it on the left), under the VI player's column. The first timeout fills the first box, the second the second.
+
 ## 0.50.0
 
 - Scoresheet: under each starting player number in the set box there are two small boxes, each split around a centred colon, to record substitutions. When a substitution happens the score is filled in: the first box for the player coming in, the second when the pair swaps back. The team that asked for the substitution has its score on the left, the other team on the right.
