@@ -110,6 +110,26 @@ a.card:active { filter: brightness(1.15); }
   border: 1px solid var(--c-muted);
   font-size: var(--t-xs);
 }
+.sheet-numbered {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  margin-top: 2px;
+}
+.sheet-numbered-cell {
+  position: relative;
+  min-height: 1.6rem;
+  border: 1px solid var(--c-muted);
+}
+.sheet-watermark {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  font-size: 0.6rem;
+  line-height: 1;
+  color: var(--c-muted);
+  opacity: 0.6;
+}
 .sheet-sets {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

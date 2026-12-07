@@ -2,6 +2,18 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.56.0
+
+- Scoresheet: the two timeout boxes now sit just to the right of the VI player's substitution boxes, on the same lines, for both teams (labelled T/O), instead of on a row of their own below the point run.
+
+## 0.55.0
+
+- Scoresheet: the six numbered boxes (1, 3, 5 left; 2, 4, 6 right) are repeated under the substitution boxes of every position, not only the first.
+
+## 0.54.0
+
+- Scoresheet: under the substitution boxes of the first player (position I) of each team there are six empty boxes in two columns, aligned with the substitution boxes. Each has its number as a watermark in the top left corner: 1, 3, 5 in the left column and 2, 4, 6 in the right one.
+
 ## 0.53.0
 
 - Scoresheet: the substitution recap list at the bottom of each team block is gone; substitutions are recorded in the boxes under the player numbers.
