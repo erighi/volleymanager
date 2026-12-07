@@ -2,6 +2,14 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.50.0
+
+- Scoresheet: under each starting player number in the set box there are two small boxes, each split around a centred colon, to record substitutions. When a substitution happens the score is filled in: the first box for the player coming in, the second when the pair swaps back. The team that asked for the substitution has its score on the left, the other team on the right.
+
+## 0.49.0
+
+- Scoresheet: the "Match" block and the "Sets" table are gone; everything about a set is in its box. The box has the set number centred on top, the start time at the left edge and the end time at the right edge of the next line, then the score with the team names and the duration, then the status and first serve.
+
 ## 0.48.0
 
 - Scoresheet: there is a box for every set the rules allow, an empty "Not played" one for each set still to come. Sets sit two to a line (best of 3: sets 1 and 2 on the first line, set 3 centred below). The recap strip now has the match date.

@@ -67,6 +67,7 @@
 .bold { font-weight: 700; }
 .upper { text-transform: uppercase; letter-spacing: 0.06em; }
 .tabular { font-variant-numeric: tabular-nums; }
+.text-left { text-align: left; }
 .text-right { text-align: right; }
 .text-center { text-align: center; }
 
