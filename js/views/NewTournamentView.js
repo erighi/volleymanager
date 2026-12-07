@@ -2,6 +2,7 @@ import { h } from '../core/dom.js';
 import { Router } from '../core/Router.js';
 import { View } from '../core/View.js';
 import { MatchupEditor } from '../components/MatchupEditor.js';
+import { OrganizerFields } from '../components/OrganizerFields.js';
 import { TeamListEditor } from '../components/TeamListEditor.js';
 import { Tournament } from '../models/Tournament.js';
 import { attempt, field, formShell, rulesetPicker } from './formKit.js';
@@ -14,6 +15,7 @@ export class NewTournamentView extends View {
   render() {
     const name = h('input', { class: 'input', value: 'Club tournament', required: true });
     const venue = h('input', { class: 'input', placeholder: 'e.g. Sports Hall' });
+    const organizer = new OrganizerFields();
     const initial = ['Team A', 'Team B', 'Team C', 'Team D'];
     const matchups = new MatchupEditor();
     const library = this.role.canManageTeams
@@ -32,6 +34,7 @@ export class NewTournamentView extends View {
         Tournament.create({
           name: name.value,
           venue: venue.value,
+          ...organizer.read(),
           teamNames: teams.names(),
           matchups: matchups.pairs(),
           sources: new Map(teams.entries().filter((e) => e.team).map((e) => [e.name, e.team])),
@@ -50,6 +53,7 @@ export class NewTournamentView extends View {
         { class: 'flex col gap-4', onSubmit: submit },
         field('Name', name),
         field('Venue', venue, 'Used for every match of the tournament. You can change it per match.'),
+        h('div', { class: 'flex col gap-1' }, organizer.render(), h('span', { class: 'text-xs text-muted' }, 'Shown at the top of every match scoresheet of the tournament.')),
         teams.render(),
         matchups.render(),
         rules.node,

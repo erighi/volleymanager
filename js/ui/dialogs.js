@@ -287,9 +287,8 @@ export class LineupDialog {
                   }
                   draw();
                 },
-                body: [
-                  h('span', { class: 'slot-pos' }, String(position)),
-                  h('span', { class: cx('text-xl', 'bold', 'tabular', isCaptain && 'num-captain') }, String(player.number)),
+                number: h('span', { class: cx('text-xl', 'bold', 'tabular', isCaptain && 'num-captain') }, String(player.number)),
+                sub: [
                   player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null,
                   team.marks(player) ? h('span', { class: 'text-xs text-side bold' }, team.marks(player)) : null,
                 ],
@@ -370,9 +369,12 @@ export class LineupDialog {
 }
 
 export class SetRecapDialog {
-  static open(match, number) {
+  /** With the scorer's `controller`, a set that is decided but not recorded is confirmed here. */
+  static open(match, number, { controller = null } = {}) {
     const recap = match.state.setRecap(number);
     if (!recap) return null;
+    const { decided } = match.state;
+    const confirming = Boolean(controller && decided?.kind === 'set' && decided.set === number);
     const names = { home: match.team('home').name, away: match.team('away').name };
     const minutes = recap.durationMs == null ? null : Math.max(1, Math.round(recap.durationMs / 60000));
     const row = (label, home, away) =>
@@ -412,7 +414,112 @@ export class SetRecapDialog {
           row('Substitutions', recap.subs.home, recap.subs.away),
         ),
         h('span', { class: 'text-sm text-muted text-center' }, `Lead changed ${recap.leadChanges} ${recap.leadChanges === 1 ? 'time' : 'times'}`),
-        h('button', { class: 'btn btn-primary w-full', onClick: close }, 'Continue'),
+        confirming
+          ? h(
+              'div',
+              { class: 'flex col gap-2' },
+              h('p', { class: 'text-xs text-muted text-center' }, 'The set is recorded when you confirm. Until then you can still undo the last point.'),
+              h('button', { class: 'btn btn-primary btn-lg w-full', type: 'button', onClick: () => controller.confirmEnd() && close() }, 'Confirm end of set'),
+              h('button', { class: 'btn w-full', type: 'button', onClick: close }, 'Not yet'),
+            )
+          : h('button', { class: 'btn btn-primary w-full', onClick: close }, 'Continue'),
+      ),
+    );
+  }
+}
+
+/**
+ * The scorer's end-of-match recap: (when the last point has decided the match, the scorer confirms it
+ * here and only then does the match end) who won, the score of every set, the totals, how long it took
+ * and the notes kept on the match. Notes can still be added here (`controller` given); each one
+ * goes into the record like any other note.
+ */
+export class MatchRecapDialog {
+  static open(controller) {
+    const { match } = controller;
+    const { state } = match;
+    const awaiting = state.status === 'awaiting_end';
+    if (state.status !== 'finished' && !awaiting) return null;
+    const winnerSide = awaiting ? state.decided.side : state.winner;
+    const name = (side) => match.team(side).name;
+    const loser = otherSide(winnerSide);
+    const total = state.totalPoints();
+    const minutes = state.clock.startedAt != null && (state.clock.endedAt != null || awaiting) ? Math.max(1, Math.round(state.elapsedMs() / 60000)) : null;
+    const noteRow = (entry) =>
+      h(
+        'div',
+        { class: 'flex items-start gap-3 py-1 border-b text-sm' },
+        h('span', { class: 'text-xs text-muted shrink-0 tabular' }, [entry.set ? `S${entry.set}` : '', clockTime(entry.t)].filter(Boolean).join(' · ')),
+        h('span', { class: 'grow' }, entry.text.replace(/^Note/, 'Note')),
+      );
+    const notes = h('div', { class: 'flex col', 'aria-label': 'Match notes' }, state.log.filter((e) => e.type === 'note').map(noteRow));
+    const empty = h('p', { class: 'text-sm text-muted' }, 'No notes yet.');
+    const syncEmpty = () => {
+      empty.hidden = notes.children.length > 0;
+    };
+    syncEmpty();
+    const input = h('textarea', { class: 'textarea', rows: 3, placeholder: 'e.g. Delay in set 2, ball changed, protest lodged', 'aria-label': 'New match note' });
+
+    return Modal.open('Match recap', (close) =>
+      h(
+        'div',
+        { class: 'flex col gap-3', 'aria-label': 'Match recap' },
+        h(
+          'div',
+          { class: `side-${winnerSide} flex col items-center gap-1 text-center` },
+          h('span', { class: 'text-xs upper text-muted' }, awaiting ? 'The last point decided the match' : 'Match won by'),
+          h('span', { class: 'text-xl bold text-side' }, name(winnerSide)),
+          h('span', { class: 'text-xl bold tabular' }, `${state.setsWon[winnerSide]}–${state.setsWon[loser]}`),
+          h('span', { class: 'text-sm text-muted' }, [`${total.home}–${total.away} in points`, minutes != null ? `${minutes} min` : null].filter(Boolean).join(' · ')),
+        ),
+        h(
+          'table',
+          { class: 'table text-sm tabular', 'aria-label': 'Match set scores' },
+          h('thead', {}, h('tr', {}, ...['Set', name('home'), name('away')].map((label) => h('th', {}, label)))),
+          h(
+            'tbody',
+            {},
+            state.sets.map((set) =>
+              h(
+                'tr',
+                {},
+                h('td', {}, String(set.number)),
+                h('td', { class: set.winner === 'home' ? 'bold' : '' }, String(set.score.home)),
+                h('td', { class: set.winner === 'away' ? 'bold' : '' }, String(set.score.away)),
+              ),
+            ),
+            h('tr', { class: 'is-leader' }, h('td', {}, 'Total'), h('td', {}, String(total.home)), h('td', {}, String(total.away))),
+          ),
+        ),
+        h('h3', { class: 'text-sm upper text-muted bold' }, 'Notes'),
+        notes,
+        empty,
+        input,
+        h(
+          'button',
+          {
+            class: 'btn',
+            type: 'button',
+            onClick: () => {
+              const text = input.value.trim();
+              if (!text || !controller.note(text)) return;
+              const entry = controller.match.state.log.filter((e) => e.type === 'note').at(-1);
+              notes.append(noteRow(entry));
+              input.value = '';
+              syncEmpty();
+            },
+          },
+          'Add note',
+        ),
+        awaiting
+          ? h(
+              'div',
+              { class: 'flex col gap-2' },
+              h('p', { class: 'text-xs text-muted text-center' }, 'The match ends when you confirm. Until then you can still undo the last point.'),
+              h('button', { class: 'btn btn-primary btn-lg w-full', type: 'button', onClick: () => controller.confirmEnd() && close() }, 'Confirm end of match'),
+              h('button', { class: 'btn w-full', type: 'button', onClick: close }, 'Not yet'),
+            )
+          : h('button', { class: 'btn btn-primary w-full', type: 'button', onClick: close }, 'Done'),
       ),
     );
   }

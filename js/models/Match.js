@@ -47,7 +47,9 @@ export class Match {
 
   /** A new match, waiting at the toss: no events yet. */
   static create({ config, home, away, tournamentId = null, fixtureId = null, details, role = null }) {
-    return new Match({ config, home, away, tournamentId, fixtureId, details, role });
+    // The scorer's official record closes a set, and the match, only when the scorer confirms it (MatchState `confirmEnd`).
+    const meta = role === 'scorer' ? { confirmEnd: true, confirmSets: true } : {};
+    return new Match({ config, home, away, tournamentId, fixtureId, details, role, meta });
   }
 
   /** Rebuild a role's view of a match from the shared info and that role's saved record. */

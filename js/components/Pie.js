@@ -36,15 +36,20 @@ export function wedgeBox(position) {
   const [width, height] = [Math.max(...xs) - left, Math.max(...ys) - top];
   const inside = ([x, y]) => `${(((x - left) / width) * 100).toFixed(2)}% ${(((y - top) / height) * 100).toFixed(2)}%`;
   const [lx, ly] = point(CENTER_ANGLE[position], 31);
+  const [px, py] = point(CENTER_ANGLE[position], 13); // the position number sits toward the middle of the pie
+  const inBox = ([x, y]) => `left:${(((x - left) / width) * 100).toFixed(2)}%;top:${(((y - top) / height) * 100).toFixed(2)}%`;
   return {
+    pos: inBox([px, py]),
     box: `left:${left.toFixed(2)}%;top:${top.toFixed(2)}%;width:${width.toFixed(2)}%;height:${height.toFixed(2)}%`,
     clip: `polygon(${points.map(inside).join(', ')})`,
-    label: `left:${(((lx - left) / width) * 100).toFixed(2)}%;top:${(((ly - top) / height) * 100).toFixed(2)}%`,
+    label: inBox([lx, ly]),
   };
 }
 
 /**
- * `slices`: [{ position, interactive, className, attrs, onClick, body }] in any order.
+ * `slices`: [{ position, interactive, className, attrs, onClick, number, sub, extras }] in any order.
+ * `number` is the shirt number, centred in the slice; `sub` (name, marks) sits under it; `extras` are the
+ * small markers in its corners. The position (1 to 6) is added here, toward the middle of the pie.
  * An interactive slice is a button (tap to select / substitute); otherwise a plain div.
  */
 export function pie(slices, attrs = {}) {
@@ -53,7 +58,7 @@ export function pie(slices, attrs = {}) {
     'div',
     { class: 'pie', ...attrs },
     ...ordered.map((slice) => {
-      const { box, clip, label } = wedgeBox(slice.position);
+      const { box, clip, label, pos } = wedgeBox(slice.position);
       const props = {
         class: cx('slot', slice.className),
         style: `${box};clip-path:${clip}`,
@@ -63,7 +68,14 @@ export function pie(slices, attrs = {}) {
       return h(
         slice.interactive ? 'button' : 'div',
         props,
-        h('span', { class: 'pie-label', style: label }, ...slice.body),
+        h('span', { class: 'slot-pos', style: pos }, String(slice.position)),
+        h(
+          'span',
+          { class: 'pie-label', style: label },
+          slice.number,
+          slice.sub?.some(Boolean) ? h('span', { class: 'pie-sub' }, ...slice.sub) : null,
+          ...(slice.extras ?? []),
+        ),
       );
     }),
   );

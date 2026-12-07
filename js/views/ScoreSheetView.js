@@ -48,7 +48,7 @@ export class ScoreSheetView extends View {
       match.events.length
         ? null
         : h('p', { class: 'no-print text-sm bold px-3 pt-2', role: 'status' }, 'The scorer has not recorded this match on this device, so there is nothing on the sheet yet.'),
-      h('main', { class: 'sheet-wrap p-3' }, new ScoreSheet(match).render()),
+      h('main', { class: 'sheet-wrap p-3' }, new ScoreSheet(match, match.tournamentId ? this.ctx.tournaments.get(match.tournamentId) : null).render()),
     );
   }
 }

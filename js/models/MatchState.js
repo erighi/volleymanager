@@ -29,6 +29,11 @@ export class MatchState {
     this.sets = [];
     this.setsWon = zero();
     this.winner = null;
+    /**
+     * Automatic rules, scorer's record: a set (or the match) has been won on the court but the scorer has not
+     * confirmed it yet, so it is not recorded. { kind: 'set' | 'match', set: number, side, t } or null.
+     */
+    this.decided = null;
     this.log = [];
     /** Match clock: runs from the first whistle until the match ends. */
     this.clock = { startedAt: null, endedAt: null };
@@ -78,9 +83,10 @@ export class MatchState {
     return this.sets.at(-1) ?? null;
   }
 
-  /** 'live' | 'between_sets' | 'finished' */
+  /** 'live' | 'between_sets' | 'awaiting_end' (a set or the match is decided, not yet confirmed) | 'finished' */
   get status() {
     if (this.winner) return 'finished';
+    if (this.decided) return 'awaiting_end';
     return this.current && !this.current.winner ? 'live' : 'between_sets';
   }
 
@@ -93,10 +99,11 @@ export class MatchState {
    *   toss -> lineup -> whistle -> set 1 -> lineup -> whistle -> set 2 -> ...
    *   -> (toss -> lineup -> whistle -> deciding set) -> end
    * The match and every set start at the referee's first whistle.
-   * 'toss' | 'lineup' | 'whistle' | 'set' | 'finished'
+   * 'toss' | 'lineup' | 'whistle' | 'set' | 'confirm' (waiting for the scorer to end the match) | 'finished'
    */
   get phase() {
     if (this.winner) return 'finished';
+    if (this.decided) return this.decided.kind === 'match' ? 'confirm' : 'set';
     if (this.isLive) return 'set';
     if (this.needsToss(this.nextSetNumber) && !this.toss) return 'toss';
     return this.pendingLineups ? 'whistle' : 'lineup';
@@ -115,7 +122,7 @@ export class MatchState {
   phasePlan() {
     const total =
       this.config.bestOf ??
-      (this.phase === 'finished' ? this.sets.length : this.isLive ? this.current.number : this.nextSetNumber);
+      (this.phase === 'finished' || this.phase === 'confirm' ? this.sets.length : this.isLive ? this.current.number : this.nextSetNumber);
     const items = [];
     for (let n = 1; n <= total; n += 1) {
       if (this.needsToss(n)) items.push({ id: `toss-${n}`, kind: 'toss', set: n, label: 'Toss' });
@@ -126,7 +133,8 @@ export class MatchState {
     items.push({ id: 'end', kind: 'end', set: null, label: 'End' });
 
     const finished = this.phase === 'finished';
-    const currentId = finished
+    const over = finished || this.phase === 'confirm'; // the match is decided: no more sets will be played
+    const currentId = over
       ? 'end'
       : this.phase === 'set'
         ? `set-${this.current.number}`
@@ -135,7 +143,7 @@ export class MatchState {
 
     return items.map((item, index) => {
       let status = 'upcoming';
-      if (finished) status = item.kind === 'end' || item.set <= this.sets.length ? 'done' : 'skipped';
+      if (over) status = item.kind === 'end' ? (finished ? 'done' : 'current') : item.set <= this.sets.length ? 'done' : 'skipped';
       else if (index < currentIndex) status = 'done';
       else if (index === currentIndex) status = 'current';
       return { ...item, status };
@@ -181,6 +189,8 @@ export class MatchState {
   setRecap(number) {
     const set = this.sets.find((x) => x.number === number);
     if (!set) return null;
+    const pending = !set.winner && this.decided?.set === number; // won, waiting for the scorer to confirm
+    const endedAt = set.endedAt ?? (pending ? this.decided.t : null);
     const zero = () => ({ home: 0, away: 0 });
     const longestRun = zero();
     const biggestLead = zero();
@@ -203,10 +213,10 @@ export class MatchState {
     return {
       number,
       startedAt: set.startedAt ?? null,
-      endedAt: set.endedAt ?? null,
+      endedAt,
       score: { ...set.score },
-      winner: set.winner,
-      durationMs: set.startedAt != null && set.endedAt != null ? Math.max(0, set.endedAt - set.startedAt) : null,
+      winner: set.winner ?? (pending ? this.decided.side : null),
+      durationMs: set.startedAt != null && endedAt != null ? Math.max(0, endedAt - set.startedAt) : null,
       longestRun,
       biggestLead,
       leadChanges,
@@ -234,7 +244,7 @@ export class MatchState {
 
   elapsedMs(now = Date.now()) {
     if (this.clock.startedAt == null) return 0;
-    return Math.max(0, (this.clock.endedAt ?? now) - this.clock.startedAt);
+    return Math.max(0, (this.clock.endedAt ?? this.decided?.t ?? now) - this.clock.startedAt);
   }
 
   /** Milliseconds left on the time limit, or null when there is no limit. */
@@ -244,7 +254,7 @@ export class MatchState {
   }
 
   isTimeUp(now = Date.now()) {
-    return this.timeLeftMs(now) === 0 && this.status !== 'finished';
+    return this.timeLeftMs(now) === 0 && this.status !== 'finished' && this.status !== 'awaiting_end';
   }
 
   /** Per-skill { count, sum } for one player, optionally limited to one set. */
@@ -301,6 +311,8 @@ export class MatchState {
         return this.#dropPlan(event);
       case 'endSet':
         return this.#endSet(event);
+      case 'confirmEnd':
+        return this.#confirmEnd(event);
       case 'endMatch':
         return this.#endMatch(event);
       default:
@@ -316,6 +328,7 @@ export class MatchState {
    */
   #toss(event) {
     if (this.winner) throw new DomainError('The match is finished');
+    if (this.decided) throw new DomainError(`Confirm the end of the ${this.decided.kind} first`);
     if (this.isLive) throw new DomainError('Finish the current set first');
     const number = this.nextSetNumber;
     if (!this.needsToss(number)) throw new DomainError(`There is no toss before set ${number}`);
@@ -361,6 +374,7 @@ export class MatchState {
   /** Confirm who starts where. The set itself starts at the first whistle (startSet). */
   #lineup(event) {
     if (this.winner) throw new DomainError('The match is finished');
+    if (this.decided) throw new DomainError(`Confirm the end of the ${this.decided.kind} first`);
     if (this.isLive) throw new DomainError('Finish the current set first');
     if (this.needsToss(this.nextSetNumber) && !this.toss) throw new DomainError('Do the toss first');
     const lineups = event.lineups;
@@ -373,6 +387,7 @@ export class MatchState {
   /** The referee's first whistle: the match (or the next set) starts. */
   #startSet(event) {
     if (this.winner) throw new DomainError('The match is finished');
+    if (this.decided) throw new DomainError(`Confirm the end of the ${this.decided.kind} first`);
     if (this.isLive) throw new DomainError('Finish the current set first');
     // An explicit `serving` (older records) stands in for the toss.
     if (this.needsToss(this.nextSetNumber) && !this.toss && event.serving === undefined) {
@@ -606,14 +621,27 @@ export class MatchState {
   }
 
   #finishSet(set, side, event) {
-    set.winner = side;
-    set.endedAt = event.t ?? null;
-    this.setsWon[side] += 1;
     const needed = this.config.setsToWin;
-    if (needed !== null && this.setsWon[side] >= needed) {
+    const deciding = needed !== null && this.setsWon[side] + 1 >= needed;
+    if (this.#confirmsSets) {
+      // Won on the court, but not recorded until the scorer confirms it.
+      this.decided = { kind: deciding ? 'match' : 'set', set: set.number, side, t: event.t ?? null };
+      return;
+    }
+    this.#completeSet(set, side, event.t ?? null, event);
+    if (!deciding) return;
+    if (this.#needsConfirmation) this.decided = { kind: 'match', set: set.number, side, t: event.t ?? null }; // the scorer ends the match
+    else {
       this.winner = side;
       this.clock.endedAt = event.t ?? null;
     }
+  }
+
+  /** Record a set as won: its winner, end time, the sets tally and the log line. */
+  #completeSet(set, side, t, event) {
+    set.winner = side;
+    set.endedAt = t;
+    this.setsWon[side] += 1;
     const result = `${set.score.home}–${set.score.away}`;
     this.log.push({
       id: event.id,
@@ -623,6 +651,38 @@ export class MatchState {
       side,
       text: `Set ${set.number} to ${this.#name(side)} (${result})`,
       score: result,
+    });
+  }
+
+  /** The scorer's record on automatic rules closes each set only when the scorer confirms it. */
+  get #confirmsSets() {
+    return this.match.meta?.confirmSets === true && this.config.isAutomatic;
+  }
+
+  /** The scorer's record on automatic rules ends the match only when the scorer confirms it. */
+  get #needsConfirmation() {
+    return this.match.meta?.confirmEnd === true && this.config.isAutomatic;
+  }
+
+  /** The scorer confirms what the last point decided: the set (recorded now) or the whole match. */
+  #confirmEnd(event) {
+    if (!this.decided) throw new DomainError('There is nothing to confirm');
+    const { kind, side, t, set: number } = this.decided;
+    const set = this.sets.find((x) => x.number === number);
+    if (!set.winner) this.#completeSet(set, side, t, event); // the set ends at the last point awarded
+    this.decided = null;
+    if (kind !== 'match') return;
+    this.winner = side;
+    this.clock.endedAt = t;
+    const { home, away } = this.setsWon;
+    this.log.push({
+      id: `${event.id}-match`,
+      type: 'matchEnd',
+      t: event.t ?? null,
+      set: number,
+      side,
+      text: `Match to ${this.#name(side)} (${home}–${away} in sets), confirmed`,
+      score: `${home}–${away}`,
     });
   }
 

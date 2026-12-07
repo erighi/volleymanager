@@ -177,7 +177,14 @@ export class TournamentView extends View {
       away: t.team(fixture.awayId),
       tournamentId: t.id,
       fixtureId: fixture.id,
-      details: new MatchDetails({ date: MatchDetails.nowLocal(), venue: t.venue }),
+      details: new MatchDetails({
+        date: MatchDetails.nowLocal(),
+        venue: t.venue,
+        organizer: t.organizer,
+        organizerLogo: t.organizerLogo,
+        matchNumber: String(t.fixtures.indexOf(fixture) + 1),
+        matchType: t.format === 'custom' ? '' : `Round ${fixture.round}`,
+      }),
       role: this.role.id,
     });
     fixture.matchId = match.id;

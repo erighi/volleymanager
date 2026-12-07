@@ -8,6 +8,10 @@ import { MatchView } from './MatchView.js';
  * coach's business.)
  */
 export class ScorerView extends MatchView {
+  get hasMatchRecap() {
+    return true;
+  }
+
   tabs() {
     return [
       { id: 'court', label: 'Court' },

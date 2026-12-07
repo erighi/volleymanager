@@ -66,7 +66,7 @@ export class Scoreboard extends Component {
         h('span', { class: 'upper bold' }, `Set ${set.number}`),
         status === 'finished'
           ? h('span', { class: 'chip chip-done' }, 'Final')
-          : h('span', { class: 'chip chip-live' }, status === 'live' ? 'Live' : 'Between sets'),
+          : h('span', { class: 'chip chip-live' }, status === 'live' ? 'Live' : status === 'awaiting_end' ? 'To confirm' : 'Between sets'),
         h('span', {}, targetText(match.config, set.number)),
       ),
       h(

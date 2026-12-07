@@ -32,11 +32,12 @@ export class Court extends Component {
       const isCaptain = team.captainId === player.id;
       const numberClass = cx('text-xl', 'bold', 'tabular', isCaptain && 'num-captain');
 
-      const body = [
-        h('span', { class: 'slot-pos' }, String(position)),
-        h('span', { class: numberClass, title: isCaptain ? 'Captain' : null }, String(player.number)),
+      const number = h('span', { class: numberClass, title: isCaptain ? 'Captain' : null }, String(player.number));
+      const sub = [
         player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null,
         badgeText ? h('span', { class: 'text-xs text-side bold' }, badgeText) : null,
+      ];
+      const extras = [
         original ? h('span', { class: 'slot-replaced', title: `Replaced #${original.number}` }, String(original.number)) : null,
         state.isLocked(side, player.id) ? h('span', { class: 'slot-lock', role: 'img', 'aria-label': 'Already swapped this set', title: 'Already swapped this set' }, '🔒') : null,
         player.position === 'L' ? h('span', { class: 'slot-marks', title: 'Libero' }, 'L') : null,
@@ -50,7 +51,9 @@ export class Court extends Component {
         className: cx(isSubbing && 'is-subbing', selected && 'is-selected', isServer && 'is-server'),
         attrs: interactive ? { 'aria-pressed': selected ? 'true' : 'false', 'aria-label': `${player.label}, position ${position}` } : {},
         onClick: () => this.onSelect(side, player.id),
-        body,
+        number,
+        sub,
+        extras,
       };
     });
 

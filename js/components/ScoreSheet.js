@@ -13,9 +13,11 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
  * one column per set), so it reads the same on a wide screen and on a printed A4 landscape sheet.
  */
 export class ScoreSheet extends Component {
-  constructor(match) {
+  /** `tournament` (when the match belongs to one) fills in what the match itself leaves blank. */
+  constructor(match, tournament = null) {
     super();
     this.match = match;
+    this.tournament = tournament;
   }
 
   render() {
@@ -24,10 +26,55 @@ export class ScoreSheet extends Component {
     return h(
       'div',
       { class: 'sheet flex col gap-4', 'aria-label': 'Scoresheet' },
+      this.#recap(),
       h('div', { class: 'sheet-top' }, this.#header(), this.#summary()),
       state.sets.length
         ? h('div', { class: 'sheet-sets' }, ...state.sets.map((set) => this.#set(set)))
         : h('p', { class: 'text-sm text-muted' }, 'No set has been played yet.'),
+      this.#notes(),
+    );
+  }
+
+  /**
+   * The strip across the top, two rows: the organizer (name and logo) over both rows, then a row of
+   * labels and a row of values: tournament, venue, match type, match number, court, the start
+   * (first whistle) and the end (last point awarded).
+   */
+  #recap() {
+    const { match, tournament } = this;
+    const { state, details } = match;
+    const organizer = details.organizer || tournament?.organizer || '';
+    const logo = details.organizerLogo || tournament?.organizerLogo || '';
+    const first = state.sets[0]?.startedAt ?? null;
+    const end = state.status === 'finished' ? state.clock.endedAt : null;
+    const columns = [
+      ['Tournament', tournament?.name ?? ''],
+      ['Venue', details.venue || tournament?.venue || ''],
+      ['Match type', details.matchType],
+      ['Match no.', details.matchNumber],
+      ['Court', details.court],
+      ['Starting time', first == null ? '' : clockTime(first), 'first whistle'],
+      ['Ending time', end == null ? '' : clockTime(end), 'last point'],
+    ];
+    return h(
+      'table',
+      { class: 'sheet-recap', 'aria-label': 'Match recap' },
+      h(
+        'tbody',
+        {},
+        h(
+          'tr',
+          {},
+          h(
+            'td',
+            { class: 'sheet-org', rowspan: '2', 'aria-label': 'Organizer' },
+            logo ? h('img', { class: 'sheet-logo', src: logo, alt: organizer ? `${organizer} logo` : 'Organizer logo' }) : null,
+            organizer ? h('span', { class: 'bold' }, organizer) : logo ? null : h('span', { class: 'text-muted text-xs' }, 'Organizer'),
+          ),
+          ...columns.map(([label, , note]) => h('th', {}, label, note ? h('span', { class: 'block text-xs text-muted' }, note) : null)),
+        ),
+        h('tr', {}, ...columns.map(([, value]) => h('td', { class: 'tabular bold' }, value || '–'))),
+      ),
     );
   }
 
@@ -51,8 +98,10 @@ export class ScoreSheet extends Component {
     const result =
       state.status === 'finished'
         ? `${this.#name(state.winner)} won ${state.setsWon[state.winner]}–${state.setsWon[SIDES.find((s) => s !== state.winner)]}`
-        : state.current
-          ? `In progress · sets ${state.setsWon.home}–${state.setsWon.away}`
+        : state.status === 'awaiting_end'
+          ? 'Decided, waiting for the scorer to confirm'
+          : state.current
+            ? `In progress · sets ${state.setsWon.home}–${state.setsWon.away}`
           : 'Not started';
     return h(
       'section',
@@ -61,7 +110,6 @@ export class ScoreSheet extends Component {
       this.#line('Teams', `${this.#name('home')} vs ${this.#name('away')}`),
       this.#line('Rules', config.name),
       details.dateLabel ? this.#line('When', details.dateLabel) : null,
-      details.venue ? this.#line('Venue', details.venue) : null,
       details.refereeLabel ? this.#line('Referee', details.refereeLabel) : null,
       this.#line('Result', result),
     );
@@ -102,11 +150,30 @@ export class ScoreSheet extends Component {
     );
   }
 
+  /** The notes kept on the match, in the order they were made. */
+  #notes() {
+    const notes = this.match.state.log.filter((e) => e.type === 'note');
+    if (!notes.length) return null;
+    return h(
+      'section',
+      { class: 'flex col', 'aria-label': 'Match notes' },
+      h('h3', { class: 'text-sm upper text-muted bold pb-1' }, 'Notes'),
+      notes.map((e) =>
+        h(
+          'div',
+          { class: 'flex items-start gap-3 py-1 border-b text-sm' },
+          h('span', { class: 'text-xs text-muted shrink-0 tabular' }, [e.set ? `Set ${e.set}` : '', clockTime(e.t)].filter(Boolean).join(' · ')),
+          h('span', { class: 'grow' }, e.text),
+        ),
+      ),
+    );
+  }
+
   #set(set) {
     const { match } = this;
     const { state, config } = match;
     const entries = state.log.filter((e) => e.set === set.number);
-    const status = set.winner ? `${this.#name(set.winner)} won` : 'In progress';
+    const status = set.winner ? `${this.#name(set.winner)} won` : state.decided?.set === set.number ? 'Decided, to be confirmed' : 'In progress';
     return h(
       'section',
       { class: 'flex col gap-3 card', 'aria-label': `Set ${set.number}` },

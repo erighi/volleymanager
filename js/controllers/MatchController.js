@@ -65,6 +65,11 @@ export class MatchController extends EventEmitter {
     return this.#commit(() => this.match.record('endMatch'));
   }
 
+  /** The scorer confirms the decided result: the match ends (its end time is the last point). */
+  confirmEnd() {
+    return this.#commit(() => this.match.record('confirmEnd'));
+  }
+
   /** `about` optionally ties the note to one player: { side, playerId }. */
   note(text, about = {}) {
     const trimmed = String(text).trim();

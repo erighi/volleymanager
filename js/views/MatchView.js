@@ -7,7 +7,7 @@ import { EventLog } from '../components/EventLog.js';
 import { Breadcrumbs } from '../components/Breadcrumbs.js';
 import { Scoreboard } from '../components/Scoreboard.js';
 import { Tabs } from '../components/Tabs.js';
-import { LineupDialog, MatchDetailsDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
+import { LineupDialog, MatchDetailsDialog, MatchRecapDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
 import { SIDES } from '../models/constants.js';
 import { Toast } from '../ui/Toast.js';
 
@@ -37,6 +37,8 @@ export class MatchView extends View {
 
     this.swapSeen = this.swapKey();
     this.setsDone = this.finishedSets();
+    this.matchOver = this.match.state.status === 'finished';
+    this.awaitingEnd = this.match.state.status === 'awaiting_end';
     this.own(this.controller.on('change', () => this.#announceSwap()))
       .own(this.controller.on('error', (message) => Toast.error(message)))
       .own(this.selection.on('change', () => this.refresh()))
@@ -68,6 +70,10 @@ export class MatchView extends View {
   }
   courtFooter() {
     return null;
+  }
+  /** Whether the end of the match brings up the match recap (with notes). Only the scorer's screen does. */
+  get hasMatchRecap() {
+    return false;
   }
   /** Whether the breadcrumbs carry a Scoresheet link (the scorer's official sheet). */
   get hasScoresheet() {
@@ -106,9 +112,22 @@ export class MatchView extends View {
     const done = this.finishedSets();
     const justFinished = done > this.setsDone ? this.match.state.sets.filter((set) => set.winner).at(-1) : null;
     this.setsDone = done;
+    const { state } = this.match;
+    const over = state.status === 'finished';
+    const awaiting = state.status === 'awaiting_end';
+    const wasAwaiting = this.awaitingEnd;
+    // The recap comes up when a set or the match is decided (to be confirmed), or, for a match that ends by itself, when it ends.
+    const justDecided = awaiting && !wasAwaiting;
+    const justOver = over && !this.matchOver && !wasAwaiting;
+    this.matchOver = over;
+    this.awaitingEnd = awaiting;
     this.refresh();
     if (justSwapped) SwitchSidesDialog.open(this.match);
-    if (justFinished) SetRecapDialog.open(this.match, justFinished.number);
+    if (this.hasMatchRecap && (justDecided || justOver)) {
+      // The deciding set gets one recap of the whole match instead of two stacked popups.
+      if (state.decided?.kind === 'set') SetRecapDialog.open(this.match, state.decided.set, { controller: this.controller });
+      else MatchRecapDialog.open(this.controller);
+    } else if (justFinished && !awaiting && !wasAwaiting) SetRecapDialog.open(this.match, justFinished.number);
   }
 
   /** A read-only role (the spectator) can look at everything and change nothing. */
@@ -209,6 +228,7 @@ export class MatchView extends View {
   #flow() {
     const { state } = this.match;
     if (state.status === 'live') return null;
+    if (state.status === 'awaiting_end') return this.#decided(state);
     if (state.status === 'finished') {
       const winner = this.match.team(state.winner).name;
       return h(
@@ -218,6 +238,7 @@ export class MatchView extends View {
         h('span', { class: 'text-xl bold text-side' }, `${winner} win`),
         h('span', { class: 'text-lg tabular' }, `${state.setsWon.home}–${state.setsWon.away}`),
         this.#recapButton(),
+        this.hasMatchRecap ? h('button', { class: 'btn btn-sm', onClick: () => MatchRecapDialog.open(this.controller) }, 'Match recap') : null,
         this.readOnly ? null : h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last action'),
       );
     }
@@ -251,6 +272,25 @@ export class MatchView extends View {
       this.match.events.length
         ? h('button', { class: 'btn btn-sm btn-ghost', onClick: () => this.controller.undo() }, 'Undo last action')
         : null,
+    );
+  }
+
+  /** A set or the match is decided but not recorded: the scorer confirms it (or undoes the last point). Others just wait. */
+  #decided(state) {
+    const { kind, side, set: number } = state.decided;
+    const isSet = kind === 'set';
+    const winner = this.match.team(side).name;
+    const score = isSet ? `${state.current.score.home}–${state.current.score.away}` : `${state.setsWon.home}–${state.setsWon.away}`;
+    const review = () => (isSet ? SetRecapDialog.open(this.match, number, { controller: this.controller }) : MatchRecapDialog.open(this.controller));
+    const noun = isSet ? 'set' : 'match';
+    return h(
+      'section',
+      { class: `card side-${side} border-side flex col items-center gap-2 text-center`, 'aria-label': isSet ? 'Set decided' : 'Match decided' },
+      h('span', { class: 'text-xs upper text-muted' }, this.readOnly ? 'Waiting for the scorer to confirm' : isSet ? `Set ${number} decided` : 'Match decided'),
+      h('span', { class: 'text-xl bold text-side' }, isSet ? `${winner} win set ${number} (${score})` : `${winner} win ${score}`),
+      this.readOnly || !this.hasMatchRecap ? null : h('span', { class: 'text-sm text-muted' }, `The ${noun} is recorded when you confirm it.`),
+      this.hasMatchRecap ? h('button', { class: 'btn btn-primary btn-lg w-full', onClick: review }, `Review and end the ${noun}`) : null,
+      this.readOnly ? null : h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last action'),
     );
   }
 
