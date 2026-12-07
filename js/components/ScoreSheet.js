@@ -10,7 +10,7 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
  * (lineups, first whistle), how the points ran, every timeout and substitution with the
  * score at that moment, and the result. Read-only; it only presents what the log holds.
  * Laid out for a landscape page (the match on the left, the sets table on the right, then
- * one column per set), so it reads the same on a wide screen and on a printed A4 landscape sheet.
+ * one row per set, the team on the left of the court first), so it reads the same on a wide screen and on a printed A3 landscape sheet.
  */
 export class ScoreSheet extends Component {
   /** `tournament` (when the match belongs to one) fills in what the match itself leaves blank. */
@@ -27,34 +27,65 @@ export class ScoreSheet extends Component {
       'div',
       { class: 'sheet flex col gap-4', 'aria-label': 'Scoresheet' },
       this.#recap(),
-      h('div', { class: 'sheet-top' }, this.#header(), this.#summary()),
-      state.sets.length
-        ? h('div', { class: 'sheet-sets' }, ...state.sets.map((set) => this.#set(set)))
-        : h('p', { class: 'text-sm text-muted' }, 'No set has been played yet.'),
-      this.#notes(),
+      h(
+        'div',
+        { class: 'sheet-body' },
+        h(
+          'div',
+          { class: 'sheet-main flex col gap-4' },
+          h('div', { class: 'sheet-top' }, this.#header(), this.#summary()),
+          state.sets.length
+            ? h('div', { class: 'sheet-sets' }, ...state.sets.map((set) => this.#set(set)))
+            : h('p', { class: 'text-sm text-muted' }, 'No set has been played yet.'),
+          this.#notes(),
+        ),
+        this.#rosters(),
+      ),
     );
   }
 
-  /**
-   * The strip across the top, two rows: the organizer (name and logo) over both rows, then a row of
-   * labels and a row of values: tournament, venue, match type, match number, court, the start
-   * (first whistle) and the end (last point awarded).
-   */
+  /** Both rosters on one 4-column, 18-row table, with the signature boxes at the bottom. */
+  #rosters() {
+    const teams = SIDES.map((side) => this.match.team(side));
+    const field = teams.map((t) => t.players.filter((p) => p.position !== 'L').slice(0, 12));
+    const liberos = teams.map((t) => t.players.filter((p) => p.position === 'L').slice(0, 2));
+    const cells = (lists, i) =>
+      lists.flatMap((list, k) => {
+        const p = list[i];
+        const cap = p && teams[k].captainId === p.id ? ' (C)' : '';
+        return [h('td', { class: 'sheet-num tabular' }, p ? String(p.number) : ''), h('td', {}, p ? `${p.name}${cap}` : '')];
+      });
+    const rows = [
+      h('tr', {}, ...teams.map((t) => h('th', { colspan: 2, class: 'sheet-team' }, t.name))),
+      h('tr', {}, ...['#', 'Name', '#', 'Player name'].map((l) => h('th', { class: 'sheet-sub' }, l))),
+      ...Array.from({ length: 12 }, (_, i) => h('tr', { class: 'sheet-player' }, ...cells(field, i))),
+      h('tr', {}, h('th', { colspan: 4, class: 'sheet-sub' }, 'Liberos')),
+      ...Array.from({ length: 2 }, (_, i) => h('tr', { class: 'sheet-libero' }, ...cells(liberos, i))),
+      h('tr', {}, ...teams.map(() => h('td', { colspan: 2, class: 'sheet-sign' }, h('span', { class: 'text-xs text-muted' }, 'Captain or coach signature')))),
+    ];
+    return h(
+      'aside',
+      { class: 'sheet-side', 'aria-label': 'Team rosters' },
+      h('table', { class: 'sheet-roster' }, h('colgroup', {}, h('col', { class: 'sheet-col-num' }), h('col', {}), h('col', { class: 'sheet-col-num' }), h('col', {})), h('tbody', {}, ...rows)),
+    );
+  }
+
+  /** The strip across the top: organizer (spanning both rows), then labels and values. */
   #recap() {
     const { match, tournament } = this;
     const { state, details } = match;
-    const organizer = details.organizer || tournament?.organizer || '';
-    const logo = details.organizerLogo || tournament?.organizerLogo || '';
     const first = state.sets[0]?.startedAt ?? null;
     const end = state.status === 'finished' ? state.clock.endedAt : null;
-    const columns = [
-      ['Tournament', tournament?.name ?? ''],
+    const organizer = details.organizer || tournament?.organizer || '';
+    const logo = details.organizerLogo || tournament?.organizerLogo || '';
+    const fields = [
+      ['Tournament', tournament?.name || ''],
       ['Venue', details.venue || tournament?.venue || ''],
       ['Match type', details.matchType],
       ['Match no.', details.matchNumber],
       ['Court', details.court],
-      ['Starting time', first == null ? '' : clockTime(first), 'first whistle'],
-      ['Ending time', end == null ? '' : clockTime(end), 'last point'],
+      ['Starting time', clockTime(first)],
+      ['Ending time', clockTime(end)],
     ];
     return h(
       'table',
@@ -65,15 +96,10 @@ export class ScoreSheet extends Component {
         h(
           'tr',
           {},
-          h(
-            'td',
-            { class: 'sheet-org', rowspan: '2', 'aria-label': 'Organizer' },
-            logo ? h('img', { class: 'sheet-logo', src: logo, alt: organizer ? `${organizer} logo` : 'Organizer logo' }) : null,
-            organizer ? h('span', { class: 'bold' }, organizer) : logo ? null : h('span', { class: 'text-muted text-xs' }, 'Organizer'),
-          ),
-          ...columns.map(([label, , note]) => h('th', {}, label, note ? h('span', { class: 'block text-xs text-muted' }, note) : null)),
+          h('td', { class: 'sheet-org', rowspan: 2 }, logo ? h('img', { class: 'sheet-logo', src: logo, alt: '' }) : null, h('span', { class: 'block bold' }, organizer)),
+          ...fields.map(([label]) => h('th', {}, label)),
         ),
-        h('tr', {}, ...columns.map(([, value]) => h('td', { class: 'tabular bold' }, value || '–'))),
+        h('tr', {}, ...fields.map(([, value]) => h('td', {}, value || '–'))),
       ),
     );
   }
@@ -183,8 +209,13 @@ export class ScoreSheet extends Component {
         h('h3', { class: 'bold' }, `Set ${set.number}`),
         h('span', { class: 'text-sm tabular bold' }, `${set.score.home}–${set.score.away}`),
       ),
+      h('span', { class: 'text-xs tabular' }, `Start ${clockTime(set.startedAt) || '–'} · End ${clockTime(set.endedAt) || '–'}`),
       h('span', { class: 'text-xs text-muted' }, `${status} · first serve ${this.#name(set.firstServer)} · ${this.#name(set.left)} on the left at the start`),
-      ...SIDES.map((side) => this.#team(set, side, entries, config.targetFor(set.number))),
+      h(
+        'div',
+        { class: 'sheet-teams' },
+        ...[set.left, SIDES.find((side) => side !== set.left)].map((side) => this.#team(set, side, entries, config.targetFor(set.number))),
+      ),
     );
   }
 
