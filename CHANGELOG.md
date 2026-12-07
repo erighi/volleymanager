@@ -2,6 +2,27 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.45.0
+
+- Scorer: a set is now recorded when you acknowledge the end-of-set popup, like the match. The last point of a set shows the set recap with "Confirm end of set" (and "Not yet"). Until you confirm, the set is not recorded: the sets tally has not moved, the scoreboard says "To confirm", a "Set decided" banner offers "Review and end the set" and "Undo last action", no more points can be added, and the scoresheet's set box says "Decided, to be confirmed" with no end time. Confirming records the winner and the sets tally, and the set's end time is the time of the last point awarded. The deciding set shows one popup, the match recap, and confirming it records the set and the match together. Scorer matches created before this version keep closing their sets by themselves.
+
+## 0.44.0
+
+- Scorer: the match now ends when you confirm it, not at the last point. The last point of the deciding set shows the match recap with a "Confirm end of match" button (and "Not yet"). Until you confirm, the scoreboard says "To confirm", a "Match decided" banner offers "Review and end the match" and "Undo last action", no more points can be added, and the trail is already at End. Confirming ends the match; its end time on the scoresheet is the time of the last point awarded. Undo before confirming gives the last point back (a note you added counts as an action, so it is undone first). Spectators see "Waiting for the scorer to confirm". The coach's own record still ends by itself, and scorer matches saved before this version keep ending by themselves.
+
+## 0.43.0
+
+- Scoresheet header: a two-row strip across the whole width. The organizer (name and logo) spans both rows; beside it a row of labels and a row of values: tournament, venue, match type, match number, court, starting time (the first whistle) and ending time (the last point awarded, filled in once the match is over).
+- New match details to fill in: organizer (name and an optional logo picked from the device, shrunk to a small image), match type (Pool, Semi-final, Final ... or your own words), match number and court. They are in the match details when you create a match and in "Edit" on the match. A tournament also takes an organizer and logo when it is created; its matches start with them, and the scoresheet falls back to the tournament's organizer, name and venue when the match leaves them blank. Matches started from a tournament get their number from the fixture order and "Round N" as the type, which you can change.
+
+## 0.42.1
+
+- On the pies, the shirt number is now exactly in the middle of its slice, with the name under it, and the position (1 to 6) is a small number toward the middle of the pie. The server mark, the padlock, the replaced-by number and the libero mark stay in the corners of the slice's label.
+
+## 0.42.0
+
+- Scorer: when the last point ends the match, a match recap pops up (instead of the usual set recap): who won and the sets score, the score of every set with the totals, the points and how long the match took, and the notes kept on the match. You can add a note right there (a delay, a ball change, a protest) and it is saved in the record. The "Match recap" button on the match-over banner opens it again, and the notes also appear on the scoresheet. Reloading a finished match does not bring the popup back. The coach and the spectator are unchanged.
+
 ## 0.41.1
 
 - The pies are in the team colours: blue slices and rim for the home team, orange for the away team (the same in the lineup and on the court). A slice with a planned substitution is a deeper shade, the one you have tapped deeper still, and the server keeps its amber highlight.

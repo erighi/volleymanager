@@ -757,3 +757,101 @@ test('older toss and set records without sides still replay (home on the left)',
   assert.equal(match.state.current.serving, 'home');
   assert.equal(match.state.leftSide, 'home');
 });
+
+test('match details carry the organizer (name and a small logo), match type, number and court', () => {
+  const logo = 'data:image/png;base64,iVBORw0KGgo=';
+  const details = new MatchDetails({ organizer: ' County League ', organizerLogo: logo, matchType: 'Semi-final', matchNumber: 12, court: '3' });
+  assert.equal(details.organizer, 'County League');
+  assert.equal(details.matchNumber, '12');
+  assert.equal(details.isEmpty, false);
+  assert.deepEqual(MatchDetails.fromJSON(JSON.parse(JSON.stringify(details))).toJSON(), details.toJSON());
+  assert.equal(new MatchDetails().organizerLogo, '');
+  assert.throws(() => new MatchDetails({ organizerLogo: 'https://example.com/x.png' }), /small image/);
+  assert.throws(() => new MatchDetails({ organizerLogo: `data:image/png;base64,${'A'.repeat(200_000)}` }), /small image/);
+});
+
+test('a tournament keeps its organizer and logo through save and load', () => {
+  const logo = 'data:image/png;base64,iVBORw0KGgo=';
+  const t = Tournament.create({ name: 'Cup', teamNames: ['A', 'B'], config: new MatchConfig({ bestOf: 3 }), organizer: 'League', organizerLogo: logo });
+  const back = Tournament.fromJSON(JSON.parse(JSON.stringify(t)));
+  assert.equal(back.organizer, 'League');
+  assert.equal(back.organizerLogo, logo);
+});
+
+test('scorer: the match ends when the scorer confirms it, not at the last point', () => {
+  const config = new MatchConfig({ bestOf: 1, setPoints: 5, winBy: 1 });
+  const match = begin(Match.create({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role: 'scorer' }));
+  points(match, 'home', 4);
+  assert.equal(match.state.status, 'live');
+  points(match, 'home', 1);
+  const { state } = match;
+  assert.equal(state.status, 'awaiting_end', 'the last point decides the match but does not end it');
+  assert.equal(state.phase, 'confirm');
+  assert.equal(state.winner, null);
+  assert.equal(state.decided.side, 'home');
+  assert.equal(state.breadcrumbs().at(-1).kind, 'end', 'the trail already points at the end');
+  assert.throws(() => match.record('point', { side: 'away' }), DomainError, 'no more points');
+  assert.throws(() => match.record('toss', { winner: 'home', serving: 'home', left: 'home' }), /Confirm the end/);
+  const lastPointAt = match.events.at(-1).t;
+  match.record('confirmEnd');
+  assert.equal(match.state.status, 'finished');
+  assert.equal(match.state.winner, 'home');
+  assert.equal(match.state.clock.endedAt, lastPointAt, 'the end time is the last point awarded');
+  assert.throws(() => match.record('confirmEnd'), /nothing to confirm/);
+  match.undo(); // takes back the confirmation, not the point
+  assert.equal(match.state.status, 'awaiting_end');
+  match.undo(); // the last point: the set is live again
+  assert.equal(match.state.status, 'live');
+});
+
+test('other roles and older records still end the match by themselves', () => {
+  const config = new MatchConfig({ bestOf: 1, setPoints: 5, winBy: 1 });
+  for (const role of ['coach', null]) {
+    const match = begin(Match.create({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role }));
+    points(match, 'home', 5);
+    assert.equal(match.state.status, 'finished');
+  }
+  const old = begin(new Match({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role: 'scorer', meta: {} }));
+  points(old, 'home', 5);
+  assert.equal(old.state.status, 'finished', 'a scorer match saved before this rule keeps ending by itself');
+});
+
+test('scorer: a set is recorded only when the scorer confirms it', () => {
+  const config = new MatchConfig({ bestOf: 3, setPoints: 5, winBy: 1 });
+  const match = begin(Match.create({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role: 'scorer' }));
+  points(match, 'home', 5);
+  const { state } = match;
+  assert.equal(state.status, 'awaiting_end');
+  assert.equal(state.decided.kind, 'set');
+  assert.equal(state.current.winner, null, 'the set is not recorded yet');
+  assert.deepEqual(state.setsWon, { home: 0, away: 0 });
+  assert.equal(state.phase, 'set', 'the trail stays on the set');
+  assert.throws(() => match.record('point', { side: 'away' }), DomainError);
+  assert.throws(() => match.record('startSet'), /Confirm the end of the set/);
+  const pending = state.setRecap(1);
+  assert.equal(pending.winner, 'home', 'the recap already shows who took it');
+  assert.equal(pending.score.home, 5);
+  const lastPointAt = match.events.at(-1).t;
+  match.record('confirmEnd');
+  assert.equal(match.state.status, 'between_sets');
+  assert.equal(match.state.current.winner, 'home');
+  assert.equal(match.state.current.endedAt, lastPointAt, 'the set ends at the last point awarded');
+  assert.deepEqual(match.state.setsWon, { home: 1, away: 0 });
+  assert.equal(match.state.log.filter((e) => e.type === 'setEnd').length, 1);
+  advance(match);
+  points(match, 'away', 5);
+  assert.equal(match.state.decided.kind, 'set', 'set 2 also waits');
+  match.undo();
+  assert.equal(match.state.status, 'live');
+});
+
+test('a scorer match saved with only the match confirmation still closes its sets by itself', () => {
+  const config = new MatchConfig({ bestOf: 3, setPoints: 5, winBy: 1 });
+  const match = begin(new Match({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role: 'scorer', meta: { confirmEnd: true } }));
+  points(match, 'home', 5);
+  assert.equal(match.state.status, 'between_sets');
+  advance(match);
+  points(match, 'home', 5);
+  assert.equal(match.state.status, 'awaiting_end');
+  assert.equal(match.state.decided.kind, 'match');
+});

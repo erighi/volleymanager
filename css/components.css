@@ -98,6 +98,26 @@ a.card:active { filter: brightness(1.15); }
   .pt-on { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
+/* ---- scoresheet: the recap strip across the top ---- */
+.sheet-recap {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--t-sm);
+}
+.sheet-recap th,
+.sheet-recap td {
+  padding: var(--s-2);
+  border: 1px solid var(--c-muted);
+  text-align: center;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.sheet-recap th { font-size: var(--t-xs); font-weight: 600; color: var(--c-muted); text-transform: uppercase; }
+.sheet-recap .sheet-org { width: 16%; }
+.sheet-logo { display: block; max-width: 100%; max-height: 4rem; margin: 0 auto var(--s-1); object-fit: contain; }
+.logo-preview { width: 3.5rem; height: 3.5rem; object-fit: contain; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: #fff; }
+
 /* ---- scoresheet point run ---- */
 .pt {
   display: inline-flex;
@@ -169,12 +189,22 @@ button.slot:active { filter: brightness(0.92); }
 button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--side) 34%, var(--c-raised)); }
 .slot-pos {
   position: absolute;
-  top: 0.05rem;
-  left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   font-size: clamp(0.5rem, 3.6cqw, 0.75rem);
+  font-weight: 600;
   line-height: 1;
   color: var(--c-muted);
+  pointer-events: none;
+}
+.pie-sub {
+  position: absolute;
+  top: calc(50% + 1.2em);
+  left: 50%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
 }
 .pie-label .num-captain {
   min-width: clamp(1.4rem, 10.5cqw, 2.1rem);
