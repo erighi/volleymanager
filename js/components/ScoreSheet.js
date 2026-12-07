@@ -41,6 +41,54 @@ export class ScoreSheet extends Component {
     );
   }
 
+  /**
+   * The totals of each set, filled in when the set is confirmed: for the home team, substitutions, timeouts and points,
+   * then the set number, then the same three for the away team. A line for every set the rules allow.
+   */
+  #setStats() {
+    const { state, config } = this.match;
+    const count = Math.max(config.bestOf ?? 0, state.sets.length);
+    const labels = ['Subs', 'TO', 'Points', 'Set', 'Points', 'TO', 'Subs'];
+    const rows = Array.from({ length: count }, (_, i) => {
+      const set = state.sets.find((x) => x.number === i + 1);
+      const done = set?.winner ? set : null;
+      const value = (side, key) => (done ? String(key === 'points' ? done.score[side] : done[key][side]) : '');
+      return h(
+        'tr',
+        {},
+        h('td', { class: 'tabular text-center' }, value('home', 'subs')),
+        h('td', { class: 'tabular text-center' }, value('home', 'timeouts')),
+        h('td', { class: 'tabular text-center bold' }, value('home', 'points')),
+        h('th', { class: 'sheet-sub' }, `Set ${i + 1}`),
+        h('td', { class: 'tabular text-center bold' }, value('away', 'points')),
+        h('td', { class: 'tabular text-center' }, value('away', 'timeouts')),
+        h('td', { class: 'tabular text-center' }, value('away', 'subs')),
+      );
+    });
+    return h(
+      'table',
+      { class: 'sheet-setstats', 'aria-label': 'Set totals' },
+      h('thead', {}, h('tr', {}, ...labels.map((label) => h('th', { class: 'sheet-sub' }, label)))),
+      h('tbody', {}, ...rows),
+    );
+  }
+
+  /** The boxes to sign after the match: a captain for each team, then the two referees and the scorer. */
+  #signatures() {
+    const box = (label, span) => h('td', { colspan: span, class: 'sheet-signbox' }, h('span', { class: 'sheet-watermark' }, label));
+    return h(
+      'table',
+      { class: 'sheet-setstats sheet-signatures', 'aria-label': 'Signatures after match' },
+      h(
+        'tbody',
+        {},
+        h('tr', {}, h('th', { colspan: 6, class: 'sheet-sub' }, 'SIGNATURES AFTER MATCH')),
+        h('tr', {}, box('Captain', 3), box('Captain', 3)),
+        h('tr', {}, box('1st Referee', 2), box('2nd Referee', 2), box('Scorer', 2)),
+      ),
+    );
+  }
+
   /** Both rosters on one 4-column, 18-row table, with the signature boxes at the bottom. */
   #rosters() {
     const teams = SIDES.map((side) => this.match.team(side));
@@ -64,6 +112,8 @@ export class ScoreSheet extends Component {
       'aside',
       { class: 'sheet-side', 'aria-label': 'Team rosters' },
       h('table', { class: 'sheet-roster' }, h('colgroup', {}, h('col', { class: 'sheet-col-num' }), h('col', {}), h('col', { class: 'sheet-col-num' }), h('col', {})), h('tbody', {}, ...rows)),
+      this.#setStats(),
+      this.#signatures(),
     );
   }
 
@@ -149,7 +199,7 @@ export class ScoreSheet extends Component {
 
   #set(set, last = false) {
     const { match } = this;
-    const { state, config } = match;
+    const { state } = match;
     const entries = state.log.filter((e) => e.set === set.number);
     return h(
       'section',
@@ -164,18 +214,59 @@ export class ScoreSheet extends Component {
       h(
         'div',
         { class: 'sheet-teams' },
-        ...[set.left, SIDES.find((side) => side !== set.left)].map((side) => this.#team(set, side, entries, config.targetFor(set.number))),
+        ...[set.left, SIDES.find((side) => side !== set.left)].map((side) => this.#team(set, side, entries)),
       ),
     );
   }
 
   /** A team's start lineup, its point run, its timeouts and its substitutions in this set. */
-  /** Six empty boxes in two columns (1 3 5 on the left, 2 4 6 on the right), each with its number as a watermark in the top left corner. */
-  #numbered() {
+  /**
+   * The serve turns of one team in a set, by starting position (0 = I ... 5 = VI) and box (0 = box 1 ... 5 = box 6):
+   * a Map position -> Map box -> { score } where score is null while the player is serving (a dot) and the team's
+   * score once the team lost the rally (side out); `crossed` marks the box the team never serves from.
+   * The team serving first starts with position I, box 1. The other team's first turn is position II, box 1,
+   * so its position I box 1 is crossed out, and its serve order carries on II ... VI, then I in box 2.
+   */
+  #serves(set, side, entries) {
+    const result = new Map(Array.from({ length: 6 }, (_, i) => [i, new Map()]));
+    const offset = set.firstServer === side ? 0 : 1;
+    let started = 0;
+    const begin = () => {
+      const turn = started + offset;
+      started += 1;
+      const box = Math.floor(turn / 6);
+      if (box > 5) return null;
+      const entry = { score: null };
+      result.get(turn % 6).set(box, entry);
+      return entry;
+    };
+    if (offset) result.get(0).set(0, { crossed: true });
+    let serving = set.firstServer;
+    let open = serving === side ? begin() : null;
+    for (const e of entries) {
+      if (e.type !== 'point' || e.side === serving) continue;
+      // the receiving team won the rally: the serving team's turn is over and the other team starts one
+      if (serving === side && open) open.score = this.#scoreFor(side, e)[0];
+      serving = e.side;
+      open = serving === side ? begin() : null;
+    }
+    return result;
+  }
+
+  /** Six boxes in two columns (1 3 5 on the left, 2 4 6 on the right), each with its number as a watermark in the top left corner and, bottom left, a dot while that turn of service is going on, or the score when it ended. */
+  #numbered(boxes = new Map()) {
     return h(
       'span',
       { class: 'sheet-numbered', 'aria-label': 'Numbered boxes' },
-      [1, 2, 3, 4, 5, 6].map((n) => h('span', { class: 'sheet-numbered-cell' }, h('span', { class: 'sheet-watermark' }, String(n)))),
+      [1, 2, 3, 4, 5, 6].map((n) => {
+        const box = boxes.get(n - 1);
+        return h(
+          'span',
+          { class: cx('sheet-numbered-cell tabular', box?.crossed && 'sheet-crossed') },
+          h('span', { class: 'sheet-watermark' }, String(n)),
+          box && !box.crossed ? (box.score == null ? h('span', { class: 'sheet-serve-dot', 'aria-label': 'Serving' }) : h('span', { class: 'sheet-served' }, String(box.score))) : null,
+        );
+      }),
     );
   }
 
@@ -208,24 +299,12 @@ export class ScoreSheet extends Component {
     return marks;
   }
 
-  #team(set, side, entries, target) {
+  #team(set, side, entries) {
     const team = this.match.team(side);
-    const scored = entries.filter((e) => e.type === 'point' && e.side === side);
-    const cells = Math.max(set.score[side], set.winner ? set.score[side] : target);
-    const run = Array.from({ length: cells }, (_, i) => {
-      const point = scored[i];
-      return h(
-        'span',
-        {
-          class: cx('pt tabular', point ? 'pt-on' : 'pt-off'),
-          title: point ? `${point.score} at ${clockTime(point.t) || '–'}` : null,
-        },
-        String(i + 1),
-      );
-    });
     const timeouts = entries.filter((e) => e.type === 'timeout' && e.side === side);
     const subs = entries.filter((e) => e.type === 'sub' && e.side === side);
     const marks = this.#subScores(set, side, subs);
+    const serves = this.#serves(set, side, entries);
     return h(
       'div',
       { class: `side-${side} flex col gap-2 border-t pt-2`, 'aria-label': `${team.name} in set ${set.number}` },
@@ -240,7 +319,7 @@ export class ScoreSheet extends Component {
             h('span', { class: 'text-muted' }, ROMAN[i]),
             h('span', { class: 'bold tabular text-sm' }, String(team.player(id)?.number ?? '?')),
             h('span', { class: 'sheet-subs', 'aria-label': 'Substitution scores' }, [0, 1].map((n) => this.#subCell(marks[i][n]))),
-            this.#numbered(),
+            this.#numbered(serves.get(i)),
           );
           // the timeouts sit in their own column, just right of the VI player's substitution boxes
           if (i < 5) return [position];
@@ -249,12 +328,13 @@ export class ScoreSheet extends Component {
             { class: 'flex col text-xs', 'aria-label': 'Timeouts' },
             h('span', { class: 'text-muted', title: 'Timeouts' }, 'T/O'),
             h('span', { class: 'text-sm' }, '\u00a0'),
-            h('span', { class: 'sheet-subs' }, [0, 1].map((n) => this.#subCell(this.#scoreFor(side, timeouts[n])))),
+            // an invisible copy of the substitution boxes keeps the timeouts level with the numbered boxes below them
+            h('span', { class: 'sheet-subs sheet-spacer', 'aria-hidden': 'true' }, [0, 1].map(() => this.#subCell(null))),
+            h('span', { class: 'sheet-timeouts' }, [0, 1].map((n) => this.#subCell(this.#scoreFor(side, timeouts[n])))),
           );
           return [position, timeoutBoxes];
         }),
       ),
-      h('div', { class: 'flex wrap gap-1', 'aria-label': 'Points' }, ...run),
     );
   }
 }
