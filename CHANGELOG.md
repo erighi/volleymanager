@@ -2,6 +2,10 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.48.0
+
+- Scoresheet: there is a box for every set the rules allow, an empty "Not played" one for each set still to come. Sets sit two to a line (best of 3: sets 1 and 2 on the first line, set 3 centred below). The recap strip now has the match date.
+
 ## 0.47.0
 
 - Scoresheet: prints on A3 landscape. Sets are stacked one under the other, and inside each set the two teams sit side by side in court order: the team on the left of the court at the start of the set is on the left, the other on the right (it follows the side changes between sets).

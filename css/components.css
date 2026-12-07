@@ -104,9 +104,11 @@ a.card:active { filter: brightness(1.15); }
   gap: var(--s-3);
   align-items: start;
 }
+.sheet-set-last { grid-column: 1 / -1; justify-self: center; width: calc(50% - var(--s-3) / 2); }
+.sheet-blank { min-height: 14rem; }
 .sheet-sets {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-3);
   align-items: start;
 }
