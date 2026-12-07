@@ -2,6 +2,26 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.66.0
+
+- Scoresheet: on the team name line of each set, at the far right, two radio buttons one above the other: S and R. S is ticked for the team that served first in the set, R for the team that received. They are read-only; the sheet follows the match record.
+
+## 0.65.0
+
+- Scoresheet: a POINTS column to the right of column VI, just above the timeout boxes, for each team: the numbers 1 to the set target (and beyond when the set goes on) in columns of eight, as on the paper sheet. A number is crossed out as soon as the point has been awarded, so it follows the score and undo takes it back. The timeout title is now "T" instead of "T/O". The right-hand column is wider to give the points room.
+
+## 0.64.0
+
+- Scoresheet: a new row under the starting shirt numbers, empty until a substitution happens. It then shows the shirt number of the player who came in for that starter. The row below (substitution scores) and the timeout boxes keep their alignment.
+
+## 0.63.0
+
+- Scoresheet: the timeout boxes moved down one more row, level with the second and third rows of the serve boxes. Their "T/O" title now sits just above them, level with the first row, instead of at the top of the lineup.
+
+## 0.62.0
+
+- Scoresheet: the text in the small boxes now adapts to the size of its cell: scores in the substitution, timeout and serve boxes shrink to always fit (four digits and a colon, or a two-digit score), instead of spilling out of the box. The sheet is also wider on screen (it scrolls sideways on a small screen) so the boxes stay readable; printed on A3 they are larger still.
+
 ## 0.61.0
 
 - Scoresheet: a signatures table under the set totals. A title row "SIGNATURES AFTER MATCH", then two boxes with a "Captain" watermark in the top left corner (one per team), then three boxes: 1st Referee, 2nd Referee and Scorer.

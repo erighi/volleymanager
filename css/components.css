@@ -74,7 +74,7 @@ a.card:active { filter: brightness(1.15); }
 
 /* ---- scoresheet: a landscape page, on screen and on paper ---- */
 .sheet-wrap { overflow-x: auto; }
-.sheet { min-width: 64rem; }
+.sheet { min-width: 90rem; }
 .sheet-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 24rem;
@@ -102,21 +102,82 @@ a.card:active { filter: brightness(1.15); }
 }
 .sheet-set-last { grid-column: 1 / -1; justify-self: center; width: calc(50% - var(--s-3) / 2); }
 .sheet-blank { min-height: 14rem; }
+.sheet-service { gap: 0; line-height: 1.1; }
+.sheet-service input { margin: 0; width: 0.8rem; height: 0.8rem; accent-color: currentColor; }
+.sheet-in {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.4rem;
+  margin-top: 2px;
+  border: 1px solid var(--c-muted);
+  container-type: inline-size;
+  overflow: hidden;
+}
+.sheet-in > span { font-size: min(var(--t-xs), 58cqw); font-weight: 700; line-height: 1; }
 .sheet-subs { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .sheet-sub-cell {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   min-height: 1.4rem;
   border: 1px solid var(--c-muted);
-  font-size: var(--t-xs);
+  container-type: inline-size;
+  overflow: hidden;
 }
+/* the text follows the width of its cell: four digits and a colon always fit */
+.sheet-sub-cell > span { font-size: min(var(--t-xs), 21cqw); line-height: 1; white-space: nowrap; }
 .sheet-signatures { table-layout: fixed; }
 .sheet-signatures .sheet-signbox { position: relative; height: 3.5rem; }
-.sheet-spacer { visibility: hidden; }
+/* the lineup: six positions and, on the right, the wider column of points and timeouts */
+.sheet-lineup { grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 2.4fr); }
+.sheet-right { min-height: 0; }
+.sheet-points { position: relative; flex: 1 1 0; min-height: 0; margin-bottom: 2px; container-type: size; }
+.sheet-points-title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--c-muted);
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+.sheet-points-grid {
+  position: absolute;
+  top: calc(1.1rem - 1px);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  border: 1px solid var(--c-muted);
+}
+.sheet-point {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--c-line);
+  font-size: min(0.62rem, 7.5cqh);
+  line-height: 1;
+  overflow: hidden;
+}
+.sheet-point-high { font-weight: 700; }
+.sheet-slash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top right, transparent calc(50% - 0.5px), currentColor 50%, transparent calc(50% + 0.5px));
+}
 .sheet-timeouts { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .sheet-timeouts .sheet-sub-cell { min-height: 1.6rem; }
+.sheet-to-label { display: flex; align-items: flex-end; justify-content: center; min-height: 1.6rem; line-height: 1; }
 .sheet-numbered {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -125,6 +186,8 @@ a.card:active { filter: brightness(1.15); }
 }
 .sheet-numbered-cell {
   position: relative;
+  container-type: inline-size;
+  overflow: hidden;
   min-height: 1.6rem;
   border: 1px solid var(--c-muted);
 }
@@ -143,13 +206,16 @@ a.card:active { filter: brightness(1.15); }
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--t-xs);
+  font-size: min(var(--t-xs), 58cqw);
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 .sheet-crossed {
   background: linear-gradient(to top right, transparent calc(50% - 1px), var(--c-muted) 50%, transparent calc(50% + 1px)),
     linear-gradient(to bottom right, transparent calc(50% - 1px), var(--c-muted) 50%, transparent calc(50% + 1px));
 }
+.sheet-numbered-cell .sheet-watermark { font-size: min(0.6rem, 40cqw); left: 2px; }
 .sheet-watermark {
   position: absolute;
   top: 1px;
