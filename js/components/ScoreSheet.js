@@ -34,9 +34,7 @@ export class ScoreSheet extends Component {
           'div',
           { class: 'sheet-main flex col gap-4' },
           h('div', { class: 'sheet-top' }, this.#header(), this.#summary()),
-          state.sets.length
-            ? h('div', { class: 'sheet-sets' }, ...state.sets.map((set) => this.#set(set)))
-            : h('p', { class: 'text-sm text-muted' }, 'No set has been played yet.'),
+          this.#sets(),
           this.#notes(),
         ),
         this.#rosters(),
@@ -84,6 +82,7 @@ export class ScoreSheet extends Component {
       ['Match type', details.matchType],
       ['Match no.', details.matchNumber],
       ['Court', details.court],
+      ['Date', details.date ? new Date(details.date).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : ''],
       ['Starting time', clockTime(first)],
       ['Ending time', clockTime(end)],
     ];
@@ -195,14 +194,36 @@ export class ScoreSheet extends Component {
     );
   }
 
-  #set(set) {
+  /** One box per set the rules allow (a blank one for each set not played), two to a line; an odd last one is centred. */
+  #sets() {
+    const { state, config } = this.match;
+    const count = Math.max(config.bestOf ?? 0, state.sets.length);
+    const boxes = Array.from({ length: count }, (_, i) => {
+      const set = state.sets.find((x) => x.number === i + 1);
+      const last = count % 2 === 1 && i === count - 1;
+      return set ? this.#set(set, last) : this.#blank(i + 1, last);
+    });
+    return h('div', { class: 'sheet-sets' }, ...boxes);
+  }
+
+  /** An empty box for a set that has not been played. */
+  #blank(number, last = false) {
+    return h(
+      'section',
+      { class: cx('flex col gap-3 card sheet-blank', last && 'sheet-set-last'), 'aria-label': `Set ${number}` },
+      h('h3', { class: 'bold' }, `Set ${number}`),
+      h('span', { class: 'text-xs text-muted' }, 'Not played'),
+    );
+  }
+
+  #set(set, last = false) {
     const { match } = this;
     const { state, config } = match;
     const entries = state.log.filter((e) => e.set === set.number);
     const status = set.winner ? `${this.#name(set.winner)} won` : state.decided?.set === set.number ? 'Decided, to be confirmed' : 'In progress';
     return h(
       'section',
-      { class: 'flex col gap-3 card', 'aria-label': `Set ${set.number}` },
+      { class: cx('flex col gap-3 card', last && 'sheet-set-last'), 'aria-label': `Set ${set.number}` },
       h(
         'div',
         { class: 'flex items-center justify-between gap-2' },
