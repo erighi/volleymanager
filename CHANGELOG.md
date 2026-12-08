@@ -2,6 +2,10 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.71.0
+
+- Captain on court: when the team captain returns to the court he takes the role back automatically, with no question, even when he comes on for the player who was appointed captain in his absence (before, the coach was asked to appoint someone again). A captain is still appointed whenever the captain on court is substituted out.
+
 ## 0.70.0
 
 - A team must always have a captain on court. In the lineup form each team shows its captain on court; when the team captain is not in the lineup the form asks to appoint one of the six players on court (not the libero), and "Confirm lineup" stays disabled until that is done. The court marks the captain on court (the team captain, or the appointed player). When the captain on court is substituted out, whichever way the substitution is made (tapping the player, the player sheet or a planned substitution), the coach is asked who is captain now, among the six players on court after the change. When the team captain comes back on court he is the captain again. The appointed captain stands for the following sets until a new lineup appoints another. Tournament teams with a numbered default roster now have player 1 as captain (a team without a captain has to appoint one at every lineup). Matches saved before this version load as they were.

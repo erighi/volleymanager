@@ -903,6 +903,16 @@ test('a team must always have a captain on court: the captain in the lineup, or 
   match.record('sub', { side: 'home', outId: incoming, inId: home.captainId });
   assert.equal(match.state.captainOnCourt('home'), home.captainId);
 
+  // the appointed captain leaves for the team captain: nobody to appoint, the captain takes the role back
+  match = make();
+  match.record('lineup', { lineups: defaults });
+  match.record('startSet');
+  match.record('sub', { side: 'home', outId: home.captainId, inId: incoming, gameCaptain: incoming });
+  assert.equal(match.state.captainOnCourt('home'), incoming);
+  assert.doesNotThrow(() => match.record('sub', { side: 'home', outId: incoming, inId: home.captainId }));
+  assert.equal(match.state.skipped.length, 0);
+  assert.equal(match.state.captainOnCourt('home'), home.captainId);
+
   // records saved before the rule had no appointment: they are still accepted, the incoming player takes over
   match = make();
   match.record('lineup', { lineups: without });
