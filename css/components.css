@@ -103,7 +103,6 @@ a.card:active { filter: brightness(1.15); }
 }
 .sheet-teams-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sheet-set-last { grid-column: 1 / -1; justify-self: center; width: calc(50% - var(--s-3) / 2); }
-.sheet-blank { min-height: 14rem; }
 .sheet-service { gap: 0; line-height: 1.1; }
 .sheet-service input { margin: 0; width: 0.8rem; height: 0.8rem; accent-color: currentColor; }
 .sheet-in {
@@ -172,12 +171,7 @@ a.card:active { filter: brightness(1.15); }
   overflow: hidden;
 }
 .sheet-point-high { font-weight: 700; }
-.sheet-slash::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top right, transparent calc(50% - 0.5px), currentColor 50%, transparent calc(50% + 0.5px));
-}
+.sheet-slash span { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .sheet-timeouts { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .sheet-timeouts .sheet-sub-cell { min-height: 1.6rem; }
 .sheet-to-label { display: flex; align-items: flex-end; justify-content: center; min-height: 1.6rem; line-height: 1; }
@@ -198,10 +192,10 @@ a.card:active { filter: brightness(1.15); }
   position: absolute;
   left: 3px;
   bottom: 3px;
-  width: 5px;
-  height: 5px;
+  width: 0;
+  height: 0;
+  border: 3px solid currentColor; /* a border, not a background: backgrounds are not printed by default */
   border-radius: 50%;
-  background: currentColor;
 }
 .sheet-served {
   position: absolute;
@@ -214,9 +208,17 @@ a.card:active { filter: brightness(1.15); }
   line-height: 1;
   white-space: nowrap;
 }
-.sheet-crossed {
-  background: linear-gradient(to top right, transparent calc(50% - 1px), var(--c-muted) 50%, transparent calc(50% + 1px)),
-    linear-gradient(to bottom right, transparent calc(50% - 1px), var(--c-muted) 50%, transparent calc(50% + 1px));
+.sheet-crossed::after {
+  content: '\00d7'; /* a glyph prints everywhere, unlike backgrounds */
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 150cqw;
+  font-weight: 200;
+  line-height: 1;
+  color: var(--c-muted);
 }
 .sheet-numbered-cell .sheet-watermark { font-size: min(0.6rem, 40cqw); left: 2px; }
 .sheet-watermark {
@@ -243,6 +245,10 @@ a.card:active { filter: brightness(1.15); }
   .sheet { min-width: 0; width: 100%; font-size: 0.85em; }
   .sheet-body { grid-template-columns: minmax(0, 1fr) 20rem; }
   .sheet .card { break-inside: avoid; box-shadow: none; }
+  /* printers drop backgrounds and pale greys: draw everything in solid black lines */
+  .sheet, .sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; border-color: #000 !important; }
+  .sheet .text-muted, .sheet-field-label, .sheet-watermark { color: #333 !important; opacity: 1; }
+  .sheet-crossed::after { color: #000; }
 }
 
 /* ---- scoresheet: the recap strip across the top ---- */
@@ -276,6 +282,8 @@ a.card:active { filter: brightness(1.15); }
 .pip.is-used { background: var(--c-muted); }
 
 /* ---- scoreboard serving marker ---- */
+@keyframes score-flash { 0%, 100% { opacity: 1; } 25%, 75% { opacity: 0.15; } 50% { opacity: 1; } }
+.score-flash { animation: score-flash 2s ease-in-out 1; }
 .serve-dot {
   width: 0.75rem;
   height: 0.75rem;
@@ -513,6 +521,30 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
   animation: rise 160ms ease-out;
 }
 .toast.is-error { background: var(--c-danger); color: #fff; }
+
+/* ---- timeout timer: pinned to the bottom, small, never over the scoreboard ---- */
+.timeout-timer {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--s-3) + env(safe-area-inset-bottom));
+  z-index: 40;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  max-width: 94vw;
+  padding: var(--s-2) var(--s-3);
+  background: var(--c-raised);
+  border: 2px solid var(--side, var(--c-line));
+  border-radius: var(--r-md);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
+}
+.timeout-timer { pointer-events: none; } /* taps go through to the page; only Close is tappable */
+.timeout-timer .btn { pointer-events: auto; }
+.timeout-count { font-size: 2rem; line-height: 1; min-width: 2.4ch; text-align: center; }
+.timeout-timer.is-flashing { animation: timeout-flash 1s step-end infinite; }
+.timeout-timer.is-over { background: var(--c-danger); color: #fff; }
+@keyframes timeout-flash { 0%, 100% { background: var(--c-raised); } 50% { background: var(--c-danger); color: #fff; } }
 
 /* ---- log rows ---- */
 .log-row { border-bottom: 1px solid var(--c-line); }

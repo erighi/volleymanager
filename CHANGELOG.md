@@ -2,6 +2,34 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.78.0
+
+- Scorer: recording a timeout opens a 30 second countdown panel in the team's colour. It is pinned to the bottom of the screen, above everything else, so the scoreboard and the scoring buttons stay visible. It flashes for the last 5 seconds, shows "Time" at zero and closes by itself a few seconds later; "Close" dismisses it earlier. Scorer view only for now.
+
+## 0.77.0
+
+- Scoreboard: when a point puts a team one point from winning the set, its score flashes slowly for 2 seconds. It follows the set rules (target, win by, cap) and only flashes for the team that just scored.
+
+## 0.76.0
+
+- Scoresheet: when a set is won on the court, the winning point is written in the serve box of the player who was serving, so the last turn of service ends with the final score instead of an open dot.
+
+## 0.75.0
+
+- Scorer and coach: a "Remove points" button while a set is live. Pick the team, how many points to take off, and why (rotation fault, or another reason with a note). Only that team's score goes down; the other team keeps its points, and the rotation and serve stay as they are. It is an event in the log, so nothing is undone, and undo takes it back. The scoresheet's POINTS table follows the new score.
+
+## 0.74.0
+
+- Scoresheet print: printers drop backgrounds and pale greys, so the sheet now prints in solid black lines. Every border is black in print; scored points in the POINTS tables are struck through with text (not a background gradient); the crossed serve boxes use a × glyph; the serving dot is a border; muted labels are darkened.
+
+## 0.73.0
+
+- Scorer and coach: an "End set early" button while a set is live, for a forfeit, venue or safety conditions, or another reason (with a note, required for "other"). A forfeit asks which team forfeits and awards the set to the other; the other reasons ask which team the set is awarded to (the team ahead by default). The score stays as played, the set is closed at once, with no confirmation, and the sets tally moves. The same dialog has "End the match too": the team ahead in sets wins, and when the sets are level the coach or scorer chooses who wins the match. A set that gives a team the sets it needs ends the match by itself. The scoresheet's set box says "Ended early" with the reason, the event log keeps the reason, and undo takes it back.
+
+## 0.72.0
+
+- Scoresheet: every set box always shows its full tables, even before the set is played: the team boxes (two, or three for the tie-break), the lineup and substitution boxes, the numbered serve boxes, the POINTS table and the timeout boxes, all empty. They fill in as the match goes. The "Not played" placeholder is gone.
+
 ## 0.71.0
 
 - Captain on court: when the team captain returns to the court he takes the role back automatically, with no question, even when he comes on for the player who was appointed captain in his absence (before, the coach was asked to appoint someone again). A captain is still appointed whenever the captain on court is substituted out.

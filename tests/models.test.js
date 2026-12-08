@@ -924,3 +924,84 @@ test('a team must always have a captain on court: the captain in the lineup, or 
   match.record('sub', { side: 'home', outId: home.captainId, inId: incoming });
   assert.equal(match.state.captainOnCourt('home'), incoming);
 });
+
+test('a set can be ended early: forfeit, safety or another reason, with the match ended too if wanted', () => {
+  const rules = new MatchConfig({ bestOf: 3 });
+  const live = () => newMatch(rules);
+
+  // a forfeit: the set goes to the other team, the score stays as played, the match goes on
+  let match = live();
+  points(match, 'home', 5);
+  points(match, 'away', 3);
+  match.record('endSetEarly', { reason: 'forfeit', awardedTo: 'away', note: 'Home left the court' });
+  assert.equal(match.state.status, 'between_sets');
+  assert.deepEqual(match.state.setsWon, { home: 0, away: 1 });
+  const set = match.state.sets[0];
+  assert.equal(set.winner, 'away');
+  assert.deepEqual(set.score, { home: 5, away: 3 });
+  assert.deepEqual(set.early, { reason: 'forfeit', note: 'Home left the court' });
+  assert.ok(match.state.log.some((e) => e.type === 'setEndedEarly' && /Forfeit: Home left the court/.test(e.text)));
+  assert.equal(match.state.winner, null);
+
+  // reasons: one of the three, and "other" needs words; a set that is not live cannot be ended
+  match = live();
+  assert.throws(() => match.record('endSetEarly', { reason: 'rain', awardedTo: 'home' }), /why the set ends early/);
+  assert.throws(() => match.record('endSetEarly', { reason: 'other', awardedTo: 'home' }), /Say why/);
+  assert.throws(() => match.record('endSetEarly', { reason: 'safety', awardedTo: 'north' }), /Unknown side/);
+  match.record('endSetEarly', { reason: 'safety', awardedTo: 'home' });
+  assert.throws(() => match.record('endSetEarly', { reason: 'safety', awardedTo: 'home' }), /no set in progress/);
+
+  // ending the match with it: the team ahead in sets wins; level sets need a choice
+  match = live();
+  match.record('endSetEarly', { reason: 'safety', awardedTo: 'home', endMatch: true });
+  assert.equal(match.state.status, 'finished');
+  assert.equal(match.state.winner, 'home');
+  assert.ok(match.state.log.some((e) => e.type === 'matchEnd' && /ended early/.test(e.text)));
+  match = live();
+  match.record('endSetEarly', { reason: 'safety', awardedTo: 'home' });
+  advance(match);
+  match.record('endSetEarly', { reason: 'forfeit', awardedTo: 'away', endMatch: true, matchWinner: 'away' });
+  assert.equal(match.state.winner, 'away');
+  match = live();
+  match.record('endSetEarly', { reason: 'safety', awardedTo: 'home' });
+  advance(match);
+  assert.throws(() => match.record('endSetEarly', { reason: 'forfeit', awardedTo: 'away', endMatch: true }), /choose who wins the match/);
+  assert.equal(match.state.status, 'live', 'a rejected event changes nothing');
+
+  // a set that gives a team the sets it needs ends the match by itself
+  match = live();
+  match.record('endSetEarly', { reason: 'forfeit', awardedTo: 'home' });
+  advance(match);
+  match.record('endSetEarly', { reason: 'forfeit', awardedTo: 'home' });
+  assert.equal(match.state.winner, 'home');
+  match.undo();
+  assert.equal(match.state.winner, null);
+  assert.equal(match.state.status, 'live');
+});
+
+test('points can be removed from one team only, without undoing the rest', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 4);
+  points(match, 'away', 3);
+  const { serving, rotations } = match.state.current;
+  match.record('removePoints', { side: 'home', count: 2, reason: 'rotation' });
+  const set = match.state.current;
+  assert.deepEqual(set.score, { home: 2, away: 3 });
+  assert.equal(set.serving, serving);
+  assert.deepEqual(set.rotations, rotations);
+  assert.ok(match.state.log.some((e) => e.type === 'pointsRemoved' && /2 points removed \(rotation fault\)/.test(e.text)));
+  assert.throws(() => match.record('removePoints', { side: 'home', count: 3 }), /only 2 points/);
+  assert.throws(() => match.record('removePoints', { side: 'home', count: 0 }), /how many/);
+  assert.throws(() => match.record('removePoints', { side: 'home', count: 1, reason: 'other' }), /Say why/);
+  match.undo();
+  assert.deepEqual(match.state.current.score, { home: 4, away: 3 });
+});
+
+test('needsOnePoint tells when a team is one point from the set', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 23);
+  assert.equal(match.state.needsOnePoint('home'), false); // 24 would not be enough? 23+1=24 < 25
+  points(match, 'home', 1);
+  assert.equal(match.state.needsOnePoint('home'), true);
+  assert.equal(match.state.needsOnePoint('away'), false);
+});
