@@ -2,6 +2,10 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.67.0
+
+- Scoresheet: the tie-break (deciding) set box has three team boxes: the team that starts on the left (its POINTS table stops at 8, the change of sides), then the other team and that same team again, each with a full POINTS table. A table now ends just above what wins the set, in columns of eight: 16 numbers for a 15-point tie-break, 32 for a 25-point set, more if the set goes on. The tie-break box takes the full width of the sheet.
+
 ## 0.66.0
 
 - Scoresheet: on the team name line of each set, at the far right, two radio buttons one above the other: S and R. S is ticked for the team that served first in the set, R for the team that received. They are read-only; the sheet follows the match record.
