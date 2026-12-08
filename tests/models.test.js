@@ -1005,3 +1005,30 @@ test('needsOnePoint tells when a team is one point from the set', () => {
   assert.equal(match.state.needsOnePoint('home'), true);
   assert.equal(match.state.needsOnePoint('away'), false);
 });
+
+test('a roster signature is kept per team, the latest one wins, and it must be a small PNG', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  const png = 'data:image/png;base64,AAAA';
+  assert.equal(match.state.rosterSignatures.home, null);
+  match.record('signRoster', { side: 'home', signature: png });
+  match.record('signRoster', { side: 'home', signature: png + 'B' });
+  assert.equal(match.state.rosterSignatures.home, png + 'B');
+  assert.equal(match.state.rosterSignatures.away, null);
+  assert.throws(() => match.record('signRoster', { side: 'home', signature: 'http://x' }), /small drawing/);
+  assert.throws(() => match.record('signRoster', { side: 'north', signature: png }), /Unknown side/);
+  match.undo();
+  assert.equal(match.state.rosterSignatures.home, png);
+});
+
+test('the scoresheet is signed after the match by the captains, the referees and the scorer', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 1 }));
+  const png = 'data:image/png;base64,AAAA';
+  assert.throws(() => match.record('signMatch', { signer: 'scorer', signature: png }), /once the match is over/);
+  points(match, 'home', 25);
+  if (match.state.decided) match.record('confirmEnd');
+  assert.ok(match.state.winner, 'the match is over');
+  for (const signer of ['captainHome', 'captainAway', 'referee1', 'referee2', 'scorer']) match.record('signMatch', { signer, signature: png });
+  assert.equal(match.state.matchSignatures.referee2, png);
+  assert.throws(() => match.record('signMatch', { signer: 'coach', signature: png }), /Unknown signer/);
+  assert.throws(() => match.record('signMatch', { signer: 'scorer', signature: 'x' }), /small drawing/);
+});

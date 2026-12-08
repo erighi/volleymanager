@@ -90,6 +90,9 @@ a.card:active { filter: brightness(1.15); }
 .sheet-team { font-weight: 700; text-align: center; }
 .sheet-sub { font-weight: 600; text-align: center; }
 .sheet-sign { height: 4rem; vertical-align: top; }
+.sheet-signature { display: block; height: 3rem; max-width: 100%; margin: 0 auto; object-fit: contain; }
+.signature-canvas { width: 100%; max-width: 24rem; aspect-ratio: 400 / 130; background: #fff; border: 2px dashed var(--c-muted); border-radius: var(--r-md); touch-action: none; }
+.signature-image { height: 4rem; max-width: 12rem; object-fit: contain; background: #fff; border: 1px solid var(--c-line); border-radius: var(--r-sm); }
 .sheet-main { min-width: 0; }
 .sheet-side { min-width: 0; }
 .sheet-player td { height: 1.5rem; }

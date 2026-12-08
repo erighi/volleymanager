@@ -2,6 +2,22 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.82.0
+
+- Scorer: once the match is over, a "Signatures after match" section appears with a signature box for each captain, the 1st and 2nd referee and the scorer. Each signature (finger, pen or mouse, with Clear, Save and Sign again) is saved with the scorer's record, shows in the log, and is printed in the matching box of the "SIGNATURES AFTER MATCH" table under the rosters. The roster signatures stay below it.
+
+## 0.81.0
+
+- Scorer: a "Roster signatures" section with a signature box for each team. The coach or captain who hands in the roster signs it with a finger, pen or mouse (Clear / Save signature) and can sign again later. The signature is saved with the scorer's record of the match, shows in the log ("roster signed"), and is printed on the scoresheet in the "Captain or coach signature" box under that team's roster. Before the match it sits under the toss and lineup steps; during the match it stays below the buttons.
+
+## 0.80.0
+
+- Scorer: once the match is under way, the two courts (the rotation pies) sit right under the scoreboard, and the Match details box is gone. The details are still editable from a "Match details" button next to "Remove points" and "End set early". The Court tab is gone too; the Log is the only tab left. The coach screen is unchanged.
+
+## 0.79.0
+
+- Tournaments: every fixture shows its date and time with an "Edit date" button (scorer and coach). You can plan it before the match starts, and the match starts with that date and time (it used to take the moment you pressed Start). After the match has started, editing the date changes the match's details too, so the scoresheet follows.
+
 ## 0.78.0
 
 - Scorer: recording a timeout opens a 30 second countdown panel in the team's colour. It is pinned to the bottom of the screen, above everything else, so the scoreboard and the scoring buttons stay visible. It flashes for the last 5 seconds, shows "Time" at zero and closes by itself a few seconds later; "Close" dismisses it earlier. Scorer view only for now.
