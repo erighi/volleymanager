@@ -855,3 +855,62 @@ test('a scorer match saved with only the match confirmation still closes its set
   assert.equal(match.state.status, 'awaiting_end');
   assert.equal(match.state.decided.kind, 'match');
 });
+
+test('a team must always have a captain on court: the captain in the lineup, or another player appointed', () => {
+  const home = Team.withDefaultRoster('Home');
+  home.captainId = home.players[0].id; // player 1 starts by default
+  const away = Team.withDefaultRoster('Away');
+  away.captainId = away.players[0].id;
+  const make = () => {
+    const match = Match.create({ config: new MatchConfig(), home, away });
+    match.record('toss', { winner: 'home', serving: 'home', left: 'home' });
+    return match;
+  };
+  const bench = (team) => team.players.filter((p) => !team.defaultLineup().includes(p.id));
+  const lineup = (team, outId, inId) => team.defaultLineup().map((id) => (id === outId ? inId : id));
+
+  // the captain is in the lineup: nobody to appoint
+  let match = make();
+  const defaults = { home: home.defaultLineup(), away: away.defaultLineup() };
+  assert.doesNotThrow(() => match.record('lineup', { lineups: defaults, gameCaptains: { home: null, away: null } }));
+  match.record('startSet');
+  assert.equal(match.state.captainOnCourt('home'), home.captainId);
+
+  // the captain sits out: a captain must be appointed, among the six on court
+  match = make();
+  const without = { home: lineup(home, home.captainId, bench(home)[0].id), away: defaults.away };
+  assert.throws(() => match.record('lineup', { lineups: without, gameCaptains: { home: null, away: null } }), /Home must have a captain on court/);
+  assert.throws(() => match.record('lineup', { lineups: without, gameCaptains: { home: bench(home)[1].id, away: null } }), /one of the six players on court/);
+  const appointed = without.home[2];
+  match.record('lineup', { lineups: without, gameCaptains: { home: appointed, away: null } });
+  match.record('startSet');
+  assert.equal(match.state.captainOnCourt('home'), appointed);
+  assert.equal(match.state.captainOnCourt('away'), away.captainId);
+
+  // the captain on court leaves: the coach says who is captain now
+  const incoming = bench(home)[0].id;
+  assert.throws(() => match.record('sub', { side: 'home', outId: appointed, inId: bench(home)[1].id, gameCaptain: bench(home)[2].id }), /one of the six players on court/);
+  match.record('sub', { side: 'home', outId: appointed, inId: bench(home)[1].id, gameCaptain: without.home[0] });
+  assert.equal(match.state.captainOnCourt('home'), without.home[0]);
+
+  // the team captain coming back is the captain on court again
+  match = make();
+  match.record('lineup', { lineups: defaults });
+  match.record('startSet');
+  assert.equal(match.state.captainOnCourt('home'), home.captainId);
+  match.record('sub', { side: 'home', outId: home.captainId, inId: incoming, gameCaptain: defaults.home[3] });
+  assert.equal(match.state.captainOnCourt('home'), defaults.home[3]);
+  match.record('sub', { side: 'home', outId: incoming, inId: home.captainId });
+  assert.equal(match.state.captainOnCourt('home'), home.captainId);
+
+  // records saved before the rule had no appointment: they are still accepted, the incoming player takes over
+  match = make();
+  match.record('lineup', { lineups: without });
+  match.record('startSet');
+  assert.equal(match.state.skipped.length, 0);
+  match = make();
+  match.record('lineup', { lineups: defaults });
+  match.record('startSet');
+  match.record('sub', { side: 'home', outId: home.captainId, inId: incoming });
+  assert.equal(match.state.captainOnCourt('home'), incoming);
+});
