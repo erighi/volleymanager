@@ -196,7 +196,9 @@ export class Team {
 
   static withDefaultRoster(name, count = 12) {
     const players = Array.from({ length: count }, (_, i) => ({ number: i + 1 }));
-    return new Team({ name, players });
+    const team = new Team({ name, players });
+    team.captainId = team.players[0]?.id ?? null; // player 1 is the captain until the roster says otherwise
+    return team;
   }
 
   toJSON() {

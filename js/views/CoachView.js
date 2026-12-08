@@ -5,7 +5,7 @@ import { PointsSummary } from '../components/PointsSummary.js';
 import { RotationPlanner } from '../components/RotationPlanner.js';
 import { ScoutingTable } from '../components/ScoutingTable.js';
 import { SetReview } from '../components/SetReview.js';
-import { FormationDialog, NoteDialog, PlayerPickDialog, PlayerSheet } from '../ui/dialogs.js';
+import { FormationDialog, NoteDialog, PlayerPickDialog, PlayerSheet, substituteWithCaptain } from '../ui/dialogs.js';
 import { Court } from '../components/Court.js';
 import { MatchClock } from '../components/MatchClock.js';
 import { targetText } from '../components/Scoreboard.js';
@@ -227,7 +227,7 @@ export class CoachView extends MatchView {
       new PlannedSubs({
         match,
         sides,
-        onMake: (side, plan) => controller.substitute(side, plan.outId, plan.inId, plan.id),
+        onMake: (side, plan) => substituteWithCaptain(controller, side, plan.outId, plan.inId, { planId: plan.id }),
         onDrop: (side, plan) => controller.dropPlan(side, plan.id),
       }).render(),
     );

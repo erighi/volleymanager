@@ -9,6 +9,55 @@ import { Modal } from './Modal.js';
 import { Toast } from './Toast.js';
 
 /** Pick a bench player to replace the tapped on-court player. */
+/**
+ * Make a substitution. When the player leaving is the captain on court, the team needs a captain on court
+ * again: the coach is asked who it is (one of the six players on court after the change, not the libero)
+ * before the substitution is recorded. `done` runs once it has been recorded.
+ */
+export function substituteWithCaptain(controller, side, outId, inId, { planId = null, done = () => {} } = {}) {
+  const { match, state } = controller;
+  // nobody to appoint unless the captain on court leaves, and the team captain coming back is captain again
+  if (!state.current || state.captainOnCourt(side) !== outId || inId === match.team(side).captainId) {
+    if (controller.substitute(side, outId, inId, planId)) {
+      done();
+      return true;
+    }
+    return false;
+  }
+  const team = match.team(side);
+  const options = state.current.lineups[side].map((id) => (id === outId ? inId : id)).filter((id) => team.player(id)?.position !== 'L');
+  Modal.open(`${team.name}: captain on court`, (close) =>
+    h(
+      'div',
+      { class: `side-${side} flex col gap-3`, 'aria-label': 'Appoint the captain on court' },
+      h('p', { class: 'text-sm' }, `${team.player(outId).label} is the captain on court and leaves. Who is the captain on court now?`),
+      h(
+        'div',
+        { class: 'grid cols-3 gap-2' },
+        options.map((id) => {
+          const player = team.player(id);
+          return h(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn-side flex col',
+              'aria-label': `Captain ${player.label}`,
+              onClick: () => {
+                if (!controller.substitute(side, outId, inId, planId, id)) return;
+                close();
+                done();
+              },
+            },
+            h('span', { class: 'text-lg bold' }, String(player.number)),
+            player.name ? h('span', { class: 'text-xs truncate' }, player.name) : null,
+          );
+        }),
+      ),
+    ),
+  );
+  return false;
+}
+
 export class SubstitutionDialog {
   static open(controller, side, outId) {
     const { match, state } = controller;
@@ -33,7 +82,7 @@ export class SubstitutionDialog {
                   {
                     class: 'btn btn-side flex col',
                     disabled: max !== null && used >= max,
-                    onClick: () => controller.substitute(side, outId, p.id) && close(),
+                    onClick: () => substituteWithCaptain(controller, side, outId, p.id, { done: close }),
                   },
                   h('span', { class: 'text-lg bold' }, String(p.number)),
                   team.marks(p) ? h('span', { class: 'text-xs text-side bold' }, team.marks(p)) : null,
@@ -222,6 +271,13 @@ export class LineupDialog {
     const previous = state.current;
     const chosen = { home: [], away: [] }; // the six player ids per side, position 1 first
     const redraw = {}; // side -> () => void
+    const gameCaptain = { home: previous?.gameCaptains?.home ?? null, away: previous?.gameCaptains?.away ?? null }; // appointed when the team captain is not on court
+    const captainIn = (side) => Boolean(match.team(side).captainId && chosen[side].includes(match.team(side).captainId));
+    const needsCaptain = (side) => sides.includes(side) && !captainIn(side) && !chosen[side].includes(gameCaptain[side]);
+    let confirmButton = null;
+    const updateConfirm = () => {
+      if (confirmButton) confirmButton.disabled = SIDES.some(needsCaptain);
+    };
     const startingFor = (side) => (previous ? previous.startLineups[side] : match.team(side).defaultLineup());
     const firstServer = state.toss?.serving ?? (previous ? otherSide(previous.firstServer) : null);
 
@@ -263,14 +319,51 @@ export class LineupDialog {
       const court = h('div', { class: 'flex col', 'aria-label': `${team.name} lineup` });
       const bench = h('div', { class: 'grid cols-4 gap-2', 'aria-label': `${team.name} bench` });
       const hint = h('p', { class: 'text-xs text-muted' });
+      const captainBox = h('div', { class: 'flex col gap-1', 'aria-label': `${team.name} captain on court` });
+      // A team must always have a captain on court: its captain in the lineup, or another player appointed.
+      const drawCaptain = () => {
+        if (captainIn(side)) {
+          gameCaptain[side] = null;
+          captainBox.replaceChildren(h('p', { class: 'text-xs bold' }, `Captain on court: #${team.player(team.captainId).number}`));
+        } else {
+          if (!lineup.includes(gameCaptain[side])) gameCaptain[side] = null;
+          captainBox.replaceChildren(
+            h('p', { class: 'text-xs bold' }, team.captainId ? `The captain (#${team.player(team.captainId).number}) is not in the lineup: appoint the captain on court.` : 'Appoint the captain on court.'),
+            h(
+              'div',
+              { class: 'flex wrap gap-2' },
+              lineup
+                .filter((id) => team.player(id).position !== 'L')
+                .map((id) =>
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      class: cx('btn btn-sm', gameCaptain[side] === id && 'btn-primary'),
+                      'aria-pressed': gameCaptain[side] === id ? 'true' : 'false',
+                      'aria-label': `Captain on court ${team.player(id).label}`,
+                      onClick: () => {
+                        gameCaptain[side] = id;
+                        draw();
+                      },
+                    },
+                    `#${team.player(id).number}`,
+                  ),
+                ),
+            ),
+          );
+        }
+        updateConfirm();
+      };
 
       const draw = () => {
+        const captainId = captainIn(side) ? team.captainId : gameCaptain[side];
         court.replaceChildren(
           pie(
             COURT_LAYOUT.map((position) => {
               const index = position - 1;
               const player = team.player(lineup[index]);
-              const isCaptain = team.captainId === player.id;
+              const isCaptain = captainId === player.id;
               const selected = picked === index;
               const isServer = position === 1 && side === firstServer;
               return {
@@ -324,6 +417,7 @@ export class LineupDialog {
         );
         bench.hidden = !available.length;
         hint.textContent = picked === null ? 'Tap a position, then a bench player to put there, or another position to swap.' : `Position ${picked + 1} selected: tap a bench player or another position.`;
+        drawCaptain();
       };
       redraw[side] = draw;
       draw();
@@ -334,6 +428,7 @@ export class LineupDialog {
         h('legend', { class: 'text-sm bold text-side px-2' }, team.name),
         withFormation ? formationBlock(side, team) : null,
         court,
+        captainBox,
         h('span', { class: 'text-xs text-muted upper bold' }, 'Bench'),
         bench,
         hint,
@@ -342,8 +437,8 @@ export class LineupDialog {
 
     const sidesText = state.leftSide ? `${match.team(state.leftSide).name} start on the left.` : '';
 
-    return Modal.open(`Lineup · set ${state.nextSetNumber}`, (close) =>
-      h(
+    return Modal.open(`Lineup · set ${state.nextSetNumber}`, (close) => {
+      const form = h(
         'form',
         {
           class: 'flex col gap-3',
@@ -354,7 +449,8 @@ export class LineupDialog {
             for (const side of withFormation ? sides : []) {
               if (formations[side] !== state.formation[side] && !controller.setFormation(side, formations[side])) return;
             }
-            if (controller.lineup(lineups)) close();
+            const gameCaptains = Object.fromEntries(sides.map((side) => [side, captainIn(side) ? null : gameCaptain[side]]));
+            if (controller.lineup(lineups, gameCaptains)) close();
           },
         },
         firstServer
@@ -362,9 +458,11 @@ export class LineupDialog {
           : null,
         h('p', { class: 'text-xs text-muted' }, 'Each team is a pie of six slices seen from above, the net at the top: front row 4-3-2 above, back row 5-6-1 below. Position 1 is the server; the order runs 1 to 6 in rotation.'),
         ...sides.map(sideForm),
-        h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Confirm lineup'),
-      ),
-    );
+        (confirmButton = h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Confirm lineup')),
+      );
+      updateConfirm();
+      return form;
+    });
   }
 }
 
@@ -843,7 +941,7 @@ export class PlayerSheet {
           `Substitutions used: ${used} of ${limit ?? 'unlimited'}`,
           state.isLocked(side, playerId)
             ? h('p', { class: 'text-sm text-muted' }, 'Already swapped this set: no further substitutions for this player.')
-            : benchGrid((p) => controller.substitute(side, playerId, p.id) && close(), limit !== null && used >= limit),
+            : benchGrid((p) => substituteWithCaptain(controller, side, playerId, p.id, { done: close }), limit !== null && used >= limit),
         ),
         section(
           'Plan a substitution',

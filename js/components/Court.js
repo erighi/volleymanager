@@ -29,7 +29,7 @@ export class Court extends Component {
       const originalId = set.replacing?.[side]?.[player.id];
       const original = originalId ? team.player(originalId) : null;
 
-      const isCaptain = team.captainId === player.id;
+      const isCaptain = state.captainOnCourt(side) === player.id;
       const numberClass = cx('text-xl', 'bold', 'tabular', isCaptain && 'num-captain');
 
       const number = h('span', { class: numberClass, title: isCaptain ? 'Captain' : null }, String(player.number));

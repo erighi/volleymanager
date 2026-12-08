@@ -73,6 +73,15 @@ export class ScoreSheet extends Component {
     );
   }
 
+  /** An empty box to write the remarks of the match in. */
+  #remarks() {
+    return h(
+      'table',
+      { class: 'sheet-setstats sheet-remarks', 'aria-label': 'Remarks' },
+      h('tbody', {}, h('tr', {}, h('th', { class: 'sheet-sub' }, 'REMARKS')), h('tr', {}, h('td', { class: 'sheet-remarks-box' }))),
+    );
+  }
+
   /** The boxes to sign after the match: a captain for each team, then the two referees and the scorer. */
   #signatures() {
     const box = (label, span) => h('td', { colspan: span, class: 'sheet-signbox' }, h('span', { class: 'sheet-watermark' }, label));
@@ -114,6 +123,7 @@ export class ScoreSheet extends Component {
       h('table', { class: 'sheet-roster' }, h('colgroup', {}, h('col', { class: 'sheet-col-num' }), h('col', {}), h('col', { class: 'sheet-col-num' }), h('col', {})), h('tbody', {}, ...rows)),
       this.#setStats(),
       this.#signatures(),
+      this.#remarks(),
     );
   }
 
@@ -135,6 +145,8 @@ export class ScoreSheet extends Component {
       ['Starting time', clockTime(first)],
       ['Ending time', clockTime(end)],
     ];
+    // two lines of four boxes, each with its small label on top of its value, the organizer spanning both lines
+    const box = ([label, value]) => h('td', { class: 'sheet-field' }, h('span', { class: 'sheet-field-label' }, label), h('span', { class: 'sheet-field-value' }, value || '–'));
     return h(
       'table',
       { class: 'sheet-recap', 'aria-label': 'Match recap' },
@@ -144,10 +156,15 @@ export class ScoreSheet extends Component {
         h(
           'tr',
           {},
-          h('td', { class: 'sheet-org', rowspan: 2 }, logo ? h('img', { class: 'sheet-logo', src: logo, alt: '' }) : null, h('span', { class: 'block bold' }, organizer)),
-          ...fields.map(([label]) => h('th', {}, label)),
+          h(
+            'td',
+            { class: 'sheet-org', rowspan: 2 },
+            logo ? h('img', { class: 'sheet-logo', src: logo, alt: '' }) : null,
+            organizer ? h('span', { class: 'block bold' }, organizer) : h('span', { class: 'sheet-field-label' }, 'Organiser'),
+          ),
+          ...fields.slice(0, 4).map(box),
         ),
-        h('tr', {}, ...fields.map(([, value]) => h('td', {}, value || '–'))),
+        h('tr', {}, ...fields.slice(4).map(box)),
       ),
     );
   }

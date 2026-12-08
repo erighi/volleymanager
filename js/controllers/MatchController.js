@@ -31,9 +31,9 @@ export class MatchController extends EventEmitter {
   }
 
   /** `planId` marks the substitution as the execution of a queued plan. */
-  substitute(side, outId, inId, planId = null) {
+  substitute(side, outId, inId, planId = null, gameCaptain = undefined) {
     return this.#commit(() =>
-      this.match.record('sub', { side, outId, inId, ...(planId ? { planId } : {}) }),
+      this.match.record('sub', { side, outId, inId, ...(planId ? { planId } : {}), ...(gameCaptain !== undefined ? { gameCaptain } : {}) }),
     );
   }
 
@@ -82,11 +82,14 @@ export class MatchController extends EventEmitter {
     return this.#commit(() => this.match.record('toss', { winner, serving, left }));
   }
 
-  /** Confirm who starts where in the coming set. `lineups` is {home:[ids], away:[ids]}. */
-  lineup(lineups) {
+  /**
+   * Confirm who starts where in the coming set. `lineups` is {home:[ids], away:[ids]}; `gameCaptains` names, for each
+   * team asked, the player appointed captain on court (null when the team captain is in the lineup).
+   */
+  lineup(lineups, gameCaptains = undefined) {
     return this.#commit(() => {
       this.#checkNoLiberos(lineups);
-      return this.match.record('lineup', { lineups });
+      return this.match.record('lineup', { lineups, ...(gameCaptains ? { gameCaptains } : {}) });
     });
   }
 

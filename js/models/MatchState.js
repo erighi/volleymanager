@@ -47,6 +47,7 @@ export class MatchState {
     this.tosses = [];
     /** Lineups confirmed for the coming set, waiting for the referee's first whistle (null once used). */
     this.pendingLineups = null;
+    this.pendingCaptains = { home: null, away: null }; // game captains appointed with the confirmed lineup
     /** The formation each team plays (5-1, 4-2, 6-2 or none). It carries over from set to set until changed. */
     this.formation = { home: 'none', away: 'none' };
     this.skipped = []; // stored events that no longer pass the rules (see replay)
@@ -380,8 +381,37 @@ export class MatchState {
     const lineups = event.lineups;
     if (!lineups) throw new DomainError('A lineup is needed');
     SIDES.forEach((side) => this.#assertLineup(side, lineups[side]));
+    // A team must always have a captain on court: its captain in the lineup, or another player appointed.
+    // Asked for every team the lineup form covers (it sends `gameCaptains` with those teams); older records do not.
+    const appointed = event.gameCaptains ?? {};
+    for (const side of SIDES) {
+      if (!(side in appointed)) continue;
+      this.#assertCaptain(side, lineups[side], appointed[side]);
+    }
     this.pendingLineups = { home: [...lineups.home], away: [...lineups.away] };
+    this.pendingCaptains = { home: appointed.home ?? null, away: appointed.away ?? null };
     this.#log(event, `Lineup set for set ${this.nextSetNumber}`);
+  }
+
+  /** The team captain on court, or `gameCaptain` (a player on court, not the libero) when the captain is not in `lineup`. */
+  #assertCaptain(side, lineup, gameCaptain) {
+    const team = this.match.team(side);
+    if (team.captainId && lineup.includes(team.captainId)) return;
+    const name = this.#name(side);
+    if (!gameCaptain) throw new DomainError(`${name} must have a captain on court: put the captain in the lineup or appoint another player`);
+    if (!lineup.includes(gameCaptain)) throw new DomainError(`${name}: the captain on court must be one of the six players on court`);
+    if (team.player(gameCaptain)?.position === 'L') throw new DomainError(`${name}: a libero cannot be the captain`);
+  }
+
+  /** The captain on court for `side` in the running set: the team captain when playing, else the appointed player. */
+  captainOnCourt(side) {
+    const set = this.current;
+    if (!set) return null;
+    const lineup = set.lineups[side];
+    const { captainId } = this.match.team(side);
+    if (captainId && lineup.includes(captainId)) return captainId;
+    const appointed = set.gameCaptains?.[side] ?? null;
+    return appointed && lineup.includes(appointed) ? appointed : null;
   }
 
   /** The referee's first whistle: the match (or the next set) starts. */
@@ -426,11 +456,14 @@ export class MatchState {
       locked: { home: [], away: [] }, // done for the set: swapped in and back out
       formations: { ...this.formation }, // what each team played, kept up to date while the set runs
       replacing: { home: {}, away: {} }, // on-court substitute id -> the player they replaced
+      // appointed captains, used while the team captain is off court (the last ones stand until a new lineup appoints others)
+      gameCaptains: Object.fromEntries(SIDES.map((side) => [side, this.pendingCaptains[side] ?? previous?.gameCaptains?.[side] ?? null])),
       winner: null,
     };
     this.sets.push(set);
     this.toss = null;
     this.pendingLineups = null;
+    this.pendingCaptains = { home: null, away: null };
     if (this.clock.startedAt == null) this.clock.startedAt = event.t ?? null;
     this.#log(event, `Whistle: set ${set.number} starts, ${this.#name(serving)} serving`, set);
   }
@@ -528,7 +561,19 @@ export class MatchState {
         throw new DomainError(`${team.player(inId).label} can only return for ${team.player(partner[0]).label}`);
       }
     }
+    // The captain on court is leaving: the team needs a captain on court again. The forms always say who
+    // (`gameCaptain`); older records without it make the incoming player captain, unless a libero.
+    // The team captain coming back on court needs no appointment: he is the captain again.
+    const leavingCaptain = this.captainOnCourt(side) === outId && inId !== team.captainId;
+    let newCaptain = null;
+    if (leavingCaptain) {
+      if (event.gameCaptain !== undefined) {
+        this.#assertCaptain(side, lineup.map((id) => (id === outId ? inId : id)), event.gameCaptain);
+        newCaptain = event.gameCaptain;
+      } else if (team.player(inId)?.position !== 'L') newCaptain = inId;
+    }
     lineup[index] = inId;
+    if (leavingCaptain) set.gameCaptains[side] = newCaptain;
     set.subs[side] += 1;
     if (marks[outId]) {
       // the pair has swapped back: neither plays any further part in substitutions this set
