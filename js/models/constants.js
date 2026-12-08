@@ -69,3 +69,6 @@ export const GRADES = Object.freeze(['Error', 'Poor', 'Good', 'Perfect']);
 
 /** In a deciding set the teams change sides when the first team reaches this many points. */
 export const SIDE_SWITCH_POINTS = 8;
+
+/** Who signs the scoresheet after the match, in the order of its boxes. */
+export const MATCH_SIGNERS = { captainHome: 'Home captain', captainAway: 'Away captain', referee1: '1st Referee', referee2: '2nd Referee', scorer: 'Scorer' };

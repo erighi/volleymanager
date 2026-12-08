@@ -147,16 +147,18 @@ export class MatchView extends View {
     if (!this.controller) return this.#notFound();
     // Before the first set there is no score or court yet: just the phases, details and what to do next.
     const started = Boolean(this.match.state.current);
+    if (!this.tabs().some((t) => t.id === this.activeTab)) this.activeTab = this.tabs()[0].id;
     const main = started
       ? [
           this.scoreboard(),
-          this.#details(),
+          this.courtsUnderScore ? this.#courts() : this.#details(),
           this.#flow(),
           this.controls(),
           this.#setActions(),
+          this.rosterSignatures(),
           new Tabs({
             tabs: this.tabs(),
-            active: this.tabs().some((t) => t.id === this.activeTab) ? this.activeTab : 'court',
+            active: this.activeTab,
             onChange: (id) => {
               this.activeTab = id;
               this.refresh();
@@ -164,7 +166,7 @@ export class MatchView extends View {
           }).render(),
           this.#panel(),
         ]
-      : [this.#flow(), this.#details()];
+      : [this.#flow(), this.rosterSignatures(), this.#details()];
     return h(
       'div',
       { class: 'flex col' },
@@ -219,13 +221,26 @@ export class MatchView extends View {
 
   /** Scorer and coach: stop the live set early (forfeit, venue safety, other) or take points off a team (a rotation fault awarded later). */
   #setActions() {
-    if (this.readOnly || !this.match.state.isLive) return null;
+    if (this.readOnly) return null;
+    const live = this.match.state.isLive;
     return h(
       'div',
       { class: 'flex wrap gap-2' },
-      h('button', { class: 'btn btn-sm', onClick: () => RemovePointsDialog.open(this.controller) }, 'Remove points'),
-      h('button', { class: 'btn btn-danger btn-sm', onClick: () => EndSetEarlyDialog.open(this.controller) }, 'End set early'),
+      // where the details box is not shown, the details are edited from here
+      this.courtsUnderScore ? h('button', { class: 'btn btn-sm', onClick: () => MatchDetailsDialog.open(this.controller) }, 'Match details') : null,
+      live ? h('button', { class: 'btn btn-sm', onClick: () => RemovePointsDialog.open(this.controller) }, 'Remove points') : null,
+      live ? h('button', { class: 'btn btn-danger btn-sm', onClick: () => EndSetEarlyDialog.open(this.controller) }, 'End set early') : null,
     );
+  }
+
+  /** A section to sign the rosters in. Only the scorer has one. */
+  rosterSignatures() {
+    return null;
+  }
+
+  /** True when the two courts sit right under the scoreboard (and the match details box is left out). */
+  get courtsUnderScore() {
+    return false;
   }
 
   /** Reopens the recap of the latest finished set. */
@@ -335,6 +350,11 @@ export class MatchView extends View {
     const custom = this.panel(this.activeTab);
     if (custom) return custom;
     if (this.activeTab === 'log') return new EventLog(this.match).render();
+    return this.#courts();
+  }
+
+  /** The two courts, left and right in sidesOnScreen() order. */
+  #courts() {
     return h(
       'div',
       { class: 'grid cols-2 gap-2' }, // the two courts sit left and right, in sidesOnScreen() order

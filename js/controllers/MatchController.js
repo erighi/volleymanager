@@ -68,6 +68,16 @@ export class MatchController extends EventEmitter {
     return this.#commit(() => this.match.record('endSetEarly', { reason, note, awardedTo, endMatch, ...(matchWinner ? { matchWinner } : {}) }));
   }
 
+  /** The coach or captain of `side` signs the roster they handed in (`signature` is a PNG data URL). */
+  signRoster(side, signature) {
+    return this.#commit(() => this.match.record('signRoster', { side, signature }));
+  }
+
+  /** After the match: a captain, a referee or the scorer signs the scoresheet (`signer` is a key of MATCH_SIGNERS). */
+  signMatch(signer, signature) {
+    return this.#commit(() => this.match.record('signMatch', { signer, signature }));
+  }
+
   /** Remove `count` of one team's points in the live set (a rotation fault found later); the other team's points stay. */
   removePoints({ side, count, reason = 'rotation', note = '' }) {
     return this.#commit(() => this.match.record('removePoints', { side, count, reason, ...(note ? { note } : {}) }));

@@ -3,6 +3,7 @@ import {
   EARLY_REASONS,
   FORMATIONS,
   GRADES,
+  MATCH_SIGNERS,
   REASONS,
   SIDES,
   SIDE_SWITCH_POINTS,
@@ -51,6 +52,10 @@ export class MatchState {
     this.pendingCaptains = { home: null, away: null }; // game captains appointed with the confirmed lineup
     /** The formation each team plays (5-1, 4-2, 6-2 or none). It carries over from set to set until changed. */
     this.formation = { home: 'none', away: 'none' };
+    /** The signatures of the coach or captain who handed in each roster (PNG data URLs). */
+    this.rosterSignatures = { home: null, away: null };
+    /** The signatures after the match: captainHome, captainAway, referee1, referee2, scorer (PNG data URLs). */
+    this.matchSignatures = Object.fromEntries(Object.keys(MATCH_SIGNERS).map((k) => [k, null]));
     this.skipped = []; // stored events that no longer pass the rules (see replay)
   }
 
@@ -299,6 +304,10 @@ export class MatchState {
         return this.#point(event);
       case 'removePoints':
         return this.#removePoints(event);
+      case 'signRoster':
+        return this.#signRoster(event);
+      case 'signMatch':
+        return this.#signMatch(event);
       case 'timeout':
         return this.#timeout(event);
       case 'sub':
@@ -523,6 +532,29 @@ export class MatchState {
       set.swapped = true;
       this.#log({ ...event, type: 'swap' }, `Teams change sides. ${this.#name(this.leftSide)} now on the left`, set);
     }
+  }
+
+  /** The coach or captain signs the roster they handed in. The latest signature of a team is the one kept. */
+  #signRoster(event) {
+    const { side, signature } = event;
+    this.#assertSide(side);
+    if (typeof signature !== 'string' || !signature.startsWith('data:image/png;base64,') || signature.length > 80_000) {
+      throw new DomainError('The signature must be a small drawing');
+    }
+    this.rosterSignatures[side] = signature;
+    this.#log(event, `${this.#name(side)}: roster signed`, this.current);
+  }
+
+  /** One of the signatures after the match: the captains, the two referees and the scorer. Only once the match is over. */
+  #signMatch(event) {
+    const { signer, signature } = event;
+    if (!(signer in MATCH_SIGNERS)) throw new DomainError(`Unknown signer "${signer}"`);
+    if (!this.winner) throw new DomainError('The scoresheet is signed once the match is over');
+    if (typeof signature !== 'string' || !signature.startsWith('data:image/png;base64,') || signature.length > 80_000) {
+      throw new DomainError('The signature must be a small drawing');
+    }
+    this.matchSignatures[signer] = signature;
+    this.#log({ ...event, side: null }, `${MATCH_SIGNERS[signer]} signed the scoresheet`, this.current);
   }
 
   /**

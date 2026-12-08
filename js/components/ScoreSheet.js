@@ -84,7 +84,9 @@ export class ScoreSheet extends Component {
 
   /** The boxes to sign after the match: a captain for each team, then the two referees and the scorer. */
   #signatures() {
-    const box = (label, span) => h('td', { colspan: span, class: 'sheet-signbox' }, h('span', { class: 'sheet-watermark' }, label));
+    const signed = this.match.state.matchSignatures;
+    const box = (label, span, key) =>
+      h('td', { colspan: span, class: 'sheet-signbox' }, h('span', { class: 'sheet-watermark' }, label), signed[key] ? h('img', { class: 'sheet-signature', src: signed[key], alt: `${label} signature` }) : null);
     return h(
       'table',
       { class: 'sheet-setstats sheet-signatures', 'aria-label': 'Signatures after match' },
@@ -92,13 +94,19 @@ export class ScoreSheet extends Component {
         'tbody',
         {},
         h('tr', {}, h('th', { colspan: 6, class: 'sheet-sub' }, 'SIGNATURES AFTER MATCH')),
-        h('tr', {}, box('Captain', 3), box('Captain', 3)),
-        h('tr', {}, box('1st Referee', 2), box('2nd Referee', 2), box('Scorer', 2)),
+        h('tr', {}, box('Captain', 3, 'captainHome'), box('Captain', 3, 'captainAway')),
+        h('tr', {}, box('1st Referee', 2, 'referee1'), box('2nd Referee', 2, 'referee2'), box('Scorer', 2, 'scorer')),
       ),
     );
   }
 
   /** Both rosters on one 4-column, 18-row table, with the signature boxes at the bottom. */
+  /** The picture the coach or captain signed the roster with, if they have. */
+  #rosterSignature(side, name) {
+    const png = this.match.state.rosterSignatures[side];
+    return png ? h('img', { class: 'sheet-signature', src: png, alt: `${name} roster signature` }) : null;
+  }
+
   #rosters() {
     const teams = SIDES.map((side) => this.match.team(side));
     const field = teams.map((t) => t.players.filter((p) => p.position !== 'L').slice(0, 12));
@@ -115,7 +123,7 @@ export class ScoreSheet extends Component {
       ...Array.from({ length: 12 }, (_, i) => h('tr', { class: 'sheet-player' }, ...cells(field, i))),
       h('tr', {}, h('th', { colspan: 4, class: 'sheet-sub' }, 'Liberos')),
       ...Array.from({ length: 2 }, (_, i) => h('tr', { class: 'sheet-libero' }, ...cells(liberos, i))),
-      h('tr', {}, ...teams.map(() => h('td', { colspan: 2, class: 'sheet-sign' }, h('span', { class: 'text-xs text-muted' }, 'Captain or coach signature')))),
+      h('tr', {}, ...teams.map((t, i) => h('td', { colspan: 2, class: 'sheet-sign' }, h('span', { class: 'text-xs text-muted' }, 'Captain or coach signature'), this.#rosterSignature(SIDES[i], t.name)))),
     ];
     return h(
       'aside',
