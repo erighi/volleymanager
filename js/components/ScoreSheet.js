@@ -199,11 +199,25 @@ export class ScoreSheet extends Component {
 
   #set(set, last = false) {
     const { match } = this;
-    const { state } = match;
+    const { state, config } = match;
     const entries = state.log.filter((e) => e.set === set.number);
+    const second = SIDES.find((side) => side !== set.left);
+    // the tie-break set has three team boxes: the team that starts on the left up to the change of sides at 8 points
+    // (8 points only), then the other team and that same team again, with their full tables
+    const deciding = config.isDecidingSet(set.number);
+    const parts = deciding
+      ? [
+          [set.left, 'before'],
+          [second, 'full'],
+          [set.left, 'full'],
+        ]
+      : [
+          [set.left, 'full'],
+          [second, 'full'],
+        ];
     return h(
       'section',
-      { class: cx('flex col gap-3 card', last && 'sheet-set-last'), 'aria-label': `Set ${set.number}` },
+      { class: cx('flex col gap-3 card', deciding ? 'sheet-set-wide' : last && 'sheet-set-last'), 'aria-label': `Set ${set.number}` },
       h('h3', { class: 'bold text-center' }, `Set ${set.number}`),
       h(
         'div',
@@ -213,8 +227,8 @@ export class ScoreSheet extends Component {
       ),
       h(
         'div',
-        { class: 'sheet-teams' },
-        ...[set.left, SIDES.find((side) => side !== set.left)].map((side) => this.#team(set, side, entries)),
+        { class: cx('sheet-teams', deciding && 'sheet-teams-3') },
+        ...parts.map(([side, part]) => this.#team(set, side, entries, part)),
       ),
     );
   }
@@ -300,11 +314,11 @@ export class ScoreSheet extends Component {
    * The points column: 1 to the set's target (and beyond when the set goes on) in columns of eight, each number
    * crossed out as soon as the point has been awarded.
    */
-  #points(set, side) {
-    const { config, state } = this.match;
-    const sets = Math.max(config.bestOf ?? 0, state.sets.length);
-    const target = Math.max(0, ...Array.from({ length: sets }, (_, i) => config.targetFor(i + 1) ?? 0));
-    const count = Math.ceil(Math.max(target, set.score[side]) / 8) * 8;
+  #points(set, side, part = 'full') {
+    const { config } = this.match;
+    // 1 to a little over what wins the set, in columns of eight; before the change of sides in the tie-break, 8 only
+    const count = part === 'before' ? 8 : Math.ceil(Math.max(config.targetFor(set.number) ?? 0, set.score[side]) / 8) * 8;
+    const scored = Math.min(set.score[side], count);
     return h(
       'span',
       { class: 'sheet-points', 'aria-label': 'Points column' },
@@ -312,7 +326,7 @@ export class ScoreSheet extends Component {
         'span',
         { class: 'sheet-points-grid tabular', style: `grid-template-columns: repeat(${count / 8}, minmax(0, 1fr))` },
         Array.from({ length: count }, (_, i) =>
-          h('span', { class: cx('sheet-point', i + 1 <= set.score[side] && 'sheet-slash', i + 1 >= 21 && 'sheet-point-high') }, h('span', {}, String(i + 1))),
+          h('span', { class: cx('sheet-point', i + 1 <= scored && 'sheet-slash', i + 1 >= 21 && 'sheet-point-high') }, h('span', {}, String(i + 1))),
         ),
       ),
       h('span', { class: 'sheet-points-title' }, 'POINTS'),
@@ -343,7 +357,7 @@ export class ScoreSheet extends Component {
     return { marks, ins };
   }
 
-  #team(set, side, entries) {
+  #team(set, side, entries, part = 'full') {
     const team = this.match.team(side);
     const timeouts = entries.filter((e) => e.type === 'timeout' && e.side === side);
     const subs = entries.filter((e) => e.type === 'sub' && e.side === side);
@@ -351,7 +365,7 @@ export class ScoreSheet extends Component {
     const serves = this.#serves(set, side, entries);
     return h(
       'div',
-      { class: `side-${side} flex col gap-2 border-t pt-2`, 'aria-label': `${team.name} in set ${set.number}` },
+      { class: `side-${side} flex col gap-2 border-t pt-2`, 'aria-label': part === 'before' ? `${team.name} before the change of sides in set ${set.number}` : `${team.name} in set ${set.number}` },
       h(
         'div',
         { class: 'flex items-center justify-between gap-2' },
@@ -377,7 +391,7 @@ export class ScoreSheet extends Component {
             'div',
             { class: 'sheet-right flex col text-xs', 'aria-label': 'Timeouts' },
             // the points take all the room above the timeouts, which stay level with the lowest rows of the serve boxes
-            this.#points(set, side),
+            this.#points(set, side, part),
             h(
               'span',
               { class: 'sheet-timeouts' },
