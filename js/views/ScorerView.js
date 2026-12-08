@@ -1,5 +1,6 @@
 import { h } from '../core/dom.js';
 import { SubstitutionDialog } from '../ui/dialogs.js';
+import { TimeoutTimer } from '../ui/TimeoutTimer.js';
 import { MatchView } from './MatchView.js';
 
 /**
@@ -32,6 +33,11 @@ export class ScorerView extends MatchView {
   /** Tap a player on court to substitute them: the same gesture as the coach's. */
   onCourtSelect() {
     return (side, playerId) => SubstitutionDialog.open(this.controller, side, playerId);
+  }
+
+  /** A timeout starts a 30 second countdown that flashes for its last 5 seconds. */
+  onTimeout(side) {
+    TimeoutTimer.start(side, this.match.team(side).name);
   }
 
   controls() {

@@ -60,6 +60,19 @@ export class MatchController extends EventEmitter {
     return this.#commit(() => this.match.record('endSet'));
   }
 
+  /**
+   * Stop the live set before it is won on the court (forfeit, safety, other): awarded to `awardedTo`,
+   * with the match ended too when `endMatch` is set (`matchWinner` settles level sets).
+   */
+  endSetEarly({ reason, note = '', awardedTo, endMatch = false, matchWinner = undefined }) {
+    return this.#commit(() => this.match.record('endSetEarly', { reason, note, awardedTo, endMatch, ...(matchWinner ? { matchWinner } : {}) }));
+  }
+
+  /** Remove `count` of one team's points in the live set (a rotation fault found later); the other team's points stay. */
+  removePoints({ side, count, reason = 'rotation', note = '' }) {
+    return this.#commit(() => this.match.record('removePoints', { side, count, reason, ...(note ? { note } : {}) }));
+  }
+
   /** Close the match between sets (the side with more sets wins). */
   endMatch() {
     return this.#commit(() => this.match.record('endMatch'));

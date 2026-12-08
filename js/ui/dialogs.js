@@ -2,7 +2,7 @@ import { cx, h } from '../core/dom.js';
 import { clockTime } from '../core/time.js';
 import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
 import { pie } from '../components/Pie.js';
-import { COURT_LAYOUT, FORMATIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
+import { COURT_LAYOUT, EARLY_REASONS, FORMATIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
 import { Team } from '../models/Team.js';
 import { DomainError } from '../models/errors.js';
 import { Modal } from './Modal.js';
@@ -463,6 +463,180 @@ export class LineupDialog {
       updateConfirm();
       return form;
     });
+  }
+}
+
+/**
+ * End the set before it is won on the court: a team forfeits, the venue is not safe, or another reason.
+ * The set is awarded to a team (the score stays as played) and the match can be ended with it.
+ */
+export class EndSetEarlyDialog {
+  static open(controller) {
+    const { match, state } = controller;
+    const set = state.current;
+    if (!set || !state.isLive) return null;
+    const name = (side) => match.team(side).name;
+    const { home, away } = set.score;
+    const form = {
+      reason: 'forfeit',
+      note: '',
+      forfeiting: null, // the team that forfeits (reason: forfeit); the set goes to the other one
+      awarded: home === away ? null : home > away ? 'home' : 'away', // otherwise: the team the set goes to
+      endMatch: false,
+      matchWinner: null,
+    };
+    const awardedTo = () => (form.reason === 'forfeit' ? (form.forfeiting ? otherSide(form.forfeiting) : null) : form.awarded);
+    const tallyAfter = () => {
+      const side = awardedTo();
+      const tally = { ...state.setsWon };
+      if (side) tally[side] += 1;
+      return tally;
+    };
+    const chips = (label, options, current, pick, aria) =>
+      h(
+        'div',
+        { class: 'flex col gap-1', 'aria-label': aria },
+        h('span', { class: 'text-sm bold' }, label),
+        h(
+          'div',
+          { class: 'flex wrap gap-2' },
+          options.map(([value, text]) =>
+            h('button', { type: 'button', class: cx('btn btn-sm', current === value && 'btn-primary'), 'aria-pressed': current === value ? 'true' : 'false', onClick: () => pick(value) }, text),
+          ),
+        ),
+      );
+    const body = h('div', { class: 'flex col gap-3' });
+    const submit = h('button', { class: 'btn btn-danger btn-lg', type: 'submit' }, 'End set');
+
+    // the button is ready once what the set needs is filled in (typing in the note does not redraw the form)
+    const sync = () => {
+      const side = awardedTo();
+      const tally = tallyAfter();
+      const outright = side && match.config.setsToWin !== null && tally[side] >= match.config.setsToWin;
+      const needsMatchWinner = form.endMatch && !outright && tally.home === tally.away;
+      submit.disabled = !side || (form.reason === 'other' && !form.note.trim()) || (needsMatchWinner && !form.matchWinner);
+      submit.textContent = form.endMatch || outright ? 'End set and match' : 'End set';
+    };
+
+    const draw = () => {
+      const side = awardedTo();
+      const tally = tallyAfter();
+      const outright = side && match.config.setsToWin !== null && tally[side] >= match.config.setsToWin;
+      const level = tally.home === tally.away;
+      const needsMatchWinner = form.endMatch && !outright && level;
+      const sides = SIDES.map((s) => [s, name(s)]);
+      body.replaceChildren(
+        h('p', { class: 'text-sm text-muted' }, `Set ${set.number} is stopped at ${home}–${away}. The score stays as played and the set is awarded to a team.`),
+        chips('Why?', Object.entries(EARLY_REASONS), form.reason, (value) => ((form.reason = value), draw()), 'Reason'),
+        form.reason === 'forfeit'
+          ? chips('Which team forfeits?', sides, form.forfeiting, (value) => ((form.forfeiting = value), draw()), 'Forfeiting team')
+          : chips('Set awarded to', sides, form.awarded, (value) => ((form.awarded = value), draw()), 'Set awarded to'),
+        h(
+          'label',
+          { class: 'flex col gap-1 text-sm' },
+          form.reason === 'other' ? 'What happened? (required)' : 'Note (optional)',
+          h('input', { class: 'input', type: 'text', 'aria-label': 'Note', value: form.note, onInput: (e) => {
+              form.note = e.target.value;
+              sync();
+            },
+          }),
+        ),
+        side ? h('p', { class: 'text-sm bold' }, `${name(side)} win the set. Sets: ${tally.home}–${tally.away}.`) : null,
+        outright
+          ? h('p', { class: 'text-sm bold' }, `That gives ${name(side)} the match.`)
+          : h(
+              'label',
+              { class: 'flex items-center gap-2 text-sm' },
+              h('input', { type: 'checkbox', 'aria-label': 'End the match too', checked: form.endMatch, onChange: (e) => ((form.endMatch = e.target.checked), draw()) }),
+              'End the match too (no more sets)',
+            ),
+        needsMatchWinner ? chips('Match awarded to', sides, form.matchWinner, (value) => ((form.matchWinner = value), draw()), 'Match awarded to') : null,
+        form.endMatch && !outright && !level ? h('p', { class: 'text-sm' }, `${name(tally.home > tally.away ? 'home' : 'away')} win the match on sets.`) : null,
+      );
+      sync();
+    };
+    draw();
+
+    return Modal.open(`End set ${set.number} early`, (close) =>
+      h(
+        'form',
+        {
+          class: 'flex col gap-3',
+          onSubmit: (event) => {
+            event.preventDefault();
+            const outright = tallyAfter()[awardedTo()] >= (match.config.setsToWin ?? Infinity);
+            const ok = controller.endSetEarly({
+              reason: form.reason,
+              note: form.note,
+              awardedTo: awardedTo(),
+              endMatch: form.endMatch && !outright,
+              ...(form.matchWinner ? { matchWinner: form.matchWinner } : {}),
+            });
+            if (ok) close();
+          },
+        },
+        body,
+        submit,
+      ),
+    );
+  }
+}
+
+export class RemovePointsDialog {
+  /** Takes points off one team's score without undoing what happened since (e.g. a rotation fault awarded later). */
+  static open(controller) {
+    const { match, state } = controller;
+    const set = state.current;
+    if (!set || !state.isLive) return null;
+    const name = (side) => match.team(side).name;
+    const form = { side: null, count: 1, reason: 'rotation', note: '' };
+    const body = h('div', { class: 'flex col gap-3' });
+    const submit = h('button', { class: 'btn btn-danger btn-lg', type: 'submit' }, 'Remove points');
+    const sync = () => {
+      const max = form.side ? set.score[form.side] : 0;
+      submit.disabled = !form.side || form.count < 1 || form.count > max || (form.reason === 'other' && !form.note.trim());
+      submit.textContent = form.side ? `Remove ${form.count} from ${name(form.side)}` : 'Remove points';
+    };
+    const chips = (label, options, current, pick, aria) =>
+      h(
+        'div',
+        { class: 'flex col gap-1', 'aria-label': aria },
+        h('span', { class: 'text-sm bold' }, label),
+        h('div', { class: 'flex wrap gap-2' }, options.map(([value, text]) =>
+          h('button', { type: 'button', class: cx('btn btn-sm', current === value && 'btn-primary'), 'aria-pressed': current === value ? 'true' : 'false', onClick: () => pick(value) }, text),
+        )),
+      );
+    const draw = () => {
+      const max = form.side ? set.score[form.side] : 0;
+      form.count = Math.min(Math.max(form.count, 1), Math.max(max, 1));
+      body.replaceChildren(
+        h('p', { class: 'text-sm text-muted' }, `Set ${set.number} is ${set.score.home}–${set.score.away}. Only the chosen team loses points; the other team keeps theirs, and the rotation and serve stay as they are.`),
+        chips('Which team loses points?', SIDES.map((s) => [s, `${name(s)} (${set.score[s]})`]), form.side, (value) => ((form.side = value), draw()), 'Team'),
+        h(
+          'div',
+          { class: 'flex items-center justify-center gap-3', 'aria-label': 'Points to remove' },
+          h('button', { type: 'button', class: 'btn', 'aria-label': 'Fewer points', disabled: form.count <= 1, onClick: () => ((form.count -= 1), draw()) }, '−'),
+          h('span', { class: 'text-xl bold tabular' }, String(form.count)),
+          h('button', { type: 'button', class: 'btn', 'aria-label': 'More points', disabled: !form.side || form.count >= max, onClick: () => ((form.count += 1), draw()) }, '+'),
+        ),
+        chips('Why?', [['rotation', 'Rotation fault'], ['other', 'Other']], form.reason, (value) => ((form.reason = value), draw()), 'Reason'),
+        h(
+          'label',
+          { class: 'flex col gap-1 text-sm' },
+          form.reason === 'other' ? 'What happened? (required)' : 'Note (optional)',
+          h('input', { class: 'input', type: 'text', 'aria-label': 'Note', value: form.note, onInput: (e) => ((form.note = e.target.value), sync()) }),
+        ),
+      );
+      sync();
+    };
+    draw();
+    return Modal.open('Remove points', (close) =>
+      h('form', { class: 'flex col gap-3', onSubmit: (event) => {
+          event.preventDefault();
+          const ok = controller.removePoints({ side: form.side, count: form.count, reason: form.reason, note: form.note.trim() });
+          if (ok) close();
+        } }, body, submit),
+    );
   }
 }
 

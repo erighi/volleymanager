@@ -1,7 +1,7 @@
 import { Component } from '../core/Component.js';
 import { cx, h } from '../core/dom.js';
 import { clockTime } from '../core/time.js';
-import { SIDES } from '../models/constants.js';
+import { EARLY_REASONS, SIDES } from '../models/constants.js';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
@@ -199,19 +199,26 @@ export class ScoreSheet extends Component {
     const boxes = Array.from({ length: count }, (_, i) => {
       const set = state.sets.find((x) => x.number === i + 1);
       const last = count % 2 === 1 && i === count - 1;
-      return set ? this.#set(set, last) : this.#blank(i + 1, last);
+      return this.#set(set ?? this.#unplayed(i + 1), last);
     });
     return h('div', { class: 'sheet-sets' }, ...boxes);
   }
 
-  /** An empty box for a set that has not been played. */
-  #blank(number, last = false) {
-    return h(
-      'section',
-      { class: cx('flex col gap-3 card sheet-blank', last && 'sheet-set-last'), 'aria-label': `Set ${number}` },
-      h('h3', { class: 'bold' }, `Set ${number}`),
-      h('span', { class: 'text-xs text-muted' }, 'Not played'),
-    );
+  /** A set not played yet, as a set with nothing in it: the same boxes and tables, all empty. */
+  #unplayed(number) {
+    const none = () => Array(6).fill(null);
+    return {
+      number,
+      startedAt: null,
+      endedAt: null,
+      winner: null,
+      left: 'home',
+      firstServer: null,
+      score: { home: 0, away: 0 },
+      startLineups: { home: none(), away: none() },
+      timeouts: { home: 0, away: 0 },
+      subs: { home: 0, away: 0 },
+    };
   }
 
   #set(set, last = false) {
@@ -242,6 +249,9 @@ export class ScoreSheet extends Component {
         h('span', {}, `Start ${clockTime(set.startedAt) || '–'}`),
         h('span', {}, `End ${clockTime(set.endedAt) || '–'}`),
       ),
+      set.early
+        ? h('span', { class: 'text-xs text-center bold', 'aria-label': 'Ended early' }, `Ended early: ${EARLY_REASONS[set.early.reason]}${set.early.note ? ` (${set.early.note})` : ''}`)
+        : null,
       h(
         'div',
         { class: cx('sheet-teams', deciding && 'sheet-teams-3') },
@@ -260,6 +270,7 @@ export class ScoreSheet extends Component {
    */
   #serves(set, side, entries) {
     const result = new Map(Array.from({ length: 6 }, (_, i) => [i, new Map()]));
+    if (!set.firstServer) return result; // not played yet
     const offset = set.firstServer === side ? 0 : 1;
     let started = 0;
     const begin = () => {
@@ -281,6 +292,8 @@ export class ScoreSheet extends Component {
       serving = e.side;
       open = serving === side ? begin() : null;
     }
+    // the set was won on the court: the serving team's last turn ends with its final score
+    if (set.winner && !set.early && serving === side && open) open.score = set.score[side];
     return result;
   }
 
@@ -324,7 +337,7 @@ export class ScoreSheet extends Component {
         h('input', { type: 'radio', name: `service-${set.number}-${side}`, value: letter, checked, 'aria-label': letter === 'S' ? 'Serving' : 'Receiving', onClick: (e) => e.preventDefault() }),
         letter,
       );
-    return h('span', { class: 'sheet-service flex col', 'aria-label': 'Service at the start of the set' }, radio('S', serving), radio('R', !serving));
+    return h('span', { class: 'sheet-service flex col', 'aria-label': 'Service at the start of the set' }, radio('S', serving), radio('R', Boolean(set.firstServer) && !serving));
   }
 
   /**
@@ -397,7 +410,7 @@ export class ScoreSheet extends Component {
             'span',
             { class: 'flex col text-xs' },
             h('span', { class: 'text-muted' }, ROMAN[i]),
-            h('span', { class: 'bold tabular text-sm' }, String(team.player(id)?.number ?? '?')),
+            h('span', { class: 'bold tabular text-sm' }, id ? String(team.player(id)?.number ?? '?') : ''),
             this.#substitute(ins[i] ? team.player(ins[i])?.number : null),
             h('span', { class: 'sheet-subs', 'aria-label': 'Substitution scores' }, [0, 1].map((n) => this.#subCell(marks[i][n]))),
             this.#numbered(serves.get(i)),

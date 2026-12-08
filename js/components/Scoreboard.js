@@ -33,11 +33,14 @@ export class Scoreboard extends Component {
   #team(side) {
     const { state, match } = this;
     const set = state.current;
+    // the score flashes slowly for 2 seconds when the team has just scored and is one point from the set
+    const last = state.log.at(-1);
+    const flash = state.needsOnePoint(side) && last?.type === 'point' && last.side === side;
     return h(
       'div',
       { class: `side-${side} flex col items-center gap-2 grow` },
       h('span', { class: 'text-sm bold upper text-side truncate w-full text-center' }, match.team(side).name),
-      h('span', { class: 'text-score bold tabular' }, String(set.score[side])),
+      h('span', { class: cx('text-score bold tabular', flash && 'score-flash') }, String(set.score[side])),
       h(
         'div',
         { class: 'flex items-center gap-3' },

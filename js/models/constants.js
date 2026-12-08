@@ -14,6 +14,13 @@ export const REASONS = Object.freeze({
   error: 'Error by the other team',
   other: 'Point',
 });
+/** Why a set can be stopped before it is won on the court. */
+export const EARLY_REASONS = Object.freeze({
+  forfeit: 'Forfeit',
+  safety: 'Venue or safety conditions',
+  other: 'Other reason',
+});
+
 export const CREDITED_REASONS = new Set(['attack', 'ace', 'block']);
 
 /** Playing positions a coach gives each player of a team. */

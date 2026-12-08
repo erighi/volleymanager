@@ -1,5 +1,6 @@
 import {
   CREDITED_REASONS,
+  EARLY_REASONS,
   FORMATIONS,
   GRADES,
   REASONS,
@@ -296,6 +297,8 @@ export class MatchState {
         return this.#startSet(event);
       case 'point':
         return this.#point(event);
+      case 'removePoints':
+        return this.#removePoints(event);
       case 'timeout':
         return this.#timeout(event);
       case 'sub':
@@ -312,6 +315,8 @@ export class MatchState {
         return this.#dropPlan(event);
       case 'endSet':
         return this.#endSet(event);
+      case 'endSetEarly':
+        return this.#endSetEarly(event);
       case 'confirmEnd':
         return this.#confirmEnd(event);
       case 'endMatch':
@@ -520,6 +525,22 @@ export class MatchState {
     }
   }
 
+  /**
+   * Take points off one team's score, for a fault found later (a rotation fault, say): only that
+   * team's points go, the other team keeps theirs. The rotation, serve and lineups stay as they are.
+   */
+  #removePoints(event) {
+    const set = this.#liveSet();
+    const { side, count, reason = 'rotation', note = '' } = event;
+    this.#assertSide(side);
+    if (!Number.isInteger(count) || count < 1) throw new DomainError('Choose how many points to remove');
+    if (count > set.score[side]) throw new DomainError(`${this.#name(side)} have only ${set.score[side]} points in this set`);
+    if (reason === 'other' && !String(note).trim()) throw new DomainError('Say why the points are removed');
+    set.score[side] -= count;
+    const why = reason === 'rotation' ? 'rotation fault' : String(note).trim() || 'other reason';
+    this.#log({ ...event, type: 'pointsRemoved' }, `${this.#name(side)}: ${count} point${count > 1 ? 's' : ''} removed (${why})`, set);
+  }
+
   #timeout(event) {
     const set = this.#liveSet();
     this.#assertSide(event.side);
@@ -654,6 +675,17 @@ export class MatchState {
   // ---- helpers ----------------------------------------------------------
 
   /** Automatic set end: target with a winBy lead, or the cap if one is set. */
+  /** True while the live set is running and one more point would win it for `side`. */
+  needsOnePoint(side) {
+    const set = this.current;
+    if (!set || !this.isLive || set.winner || !this.config.isAutomatic) return false;
+    const target = this.config.targetFor(set.number);
+    const cap = this.config.capFor(set.number);
+    const next = set.score[side] + 1;
+    const theirs = set.score[otherSide(side)];
+    return (cap !== null && next >= cap) || (next >= target && next - theirs >= this.config.winBy);
+  }
+
   #checkSetEnd(set, side, event) {
     if (!this.config.isAutomatic) return; // open rules: the scorer ends sets
     const target = this.config.targetFor(set.number);
@@ -738,6 +770,50 @@ export class MatchState {
     const { home, away } = set.score;
     if (home === away) throw new DomainError('The score is level, so there is no set winner yet');
     this.#finishSet(set, home > away ? 'home' : 'away', event);
+  }
+
+  /**
+   * The set is stopped before it is won on the court: a team forfeits, the venue is not safe, or another reason.
+   * It is closed at once (no confirmation) and awarded to `awardedTo`, the score kept as played. `endMatch` ends the
+   * match with it; the match then goes to the team with more sets, or to `matchWinner` when the sets are level.
+   */
+  #endSetEarly(event) {
+    const set = this.#liveSet();
+    if (this.decided) throw new DomainError(`Confirm the end of the ${this.decided.kind} first`);
+    const { reason, note = '', awardedTo, endMatch = false } = event;
+    if (!(reason in EARLY_REASONS)) throw new DomainError('Choose why the set ends early');
+    this.#assertSide(awardedTo);
+    const detail = String(note ?? '').trim();
+    if (reason === 'other' && !detail) throw new DomainError('Say why the set ends early');
+    // what the sets tally will be, to settle the match before anything changes
+    const tally = { ...this.setsWon, [awardedTo]: this.setsWon[awardedTo] + 1 };
+    const needed = this.config.setsToWin;
+    const wonOutright = needed !== null && tally[awardedTo] >= needed;
+    let winner = null;
+    if (wonOutright) winner = awardedTo;
+    else if (endMatch) {
+      winner = tally.home === tally.away ? event.matchWinner : tally.home > tally.away ? 'home' : 'away';
+      if (!winner) throw new DomainError('The sets are level: choose who wins the match');
+      this.#assertSide(winner);
+    }
+    const t = event.t ?? null;
+    this.#completeSet(set, awardedTo, t, event);
+    set.early = { reason, note: detail };
+    const why = `${EARLY_REASONS[reason]}${detail ? `: ${detail}` : ''}`;
+    this.log.push({ id: `${event.id}-early`, type: 'setEndedEarly', t, set: set.number, side: awardedTo, text: `Set ${set.number} ended early (${why})`, score: `${set.score.home}–${set.score.away}` });
+    if (!winner) return;
+    this.winner = winner;
+    this.clock.endedAt = t;
+    const early = endMatch && !wonOutright;
+    this.log.push({
+      id: `${event.id}-match`,
+      type: 'matchEnd',
+      t,
+      set: set.number,
+      side: winner,
+      text: `Match to ${this.#name(winner)} (${tally.home}–${tally.away} in sets)${early ? ', ended early' : ''}`,
+      score: `${tally.home}–${tally.away}`,
+    });
   }
 
   /** Manual: close the match between sets; the side with more sets wins. */

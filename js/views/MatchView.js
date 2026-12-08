@@ -7,7 +7,7 @@ import { EventLog } from '../components/EventLog.js';
 import { Breadcrumbs } from '../components/Breadcrumbs.js';
 import { Scoreboard } from '../components/Scoreboard.js';
 import { Tabs } from '../components/Tabs.js';
-import { LineupDialog, MatchDetailsDialog, MatchRecapDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
+import { EndSetEarlyDialog, RemovePointsDialog, LineupDialog, MatchDetailsDialog, MatchRecapDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
 import { SIDES } from '../models/constants.js';
 import { Toast } from '../ui/Toast.js';
 
@@ -153,6 +153,7 @@ export class MatchView extends View {
           this.#details(),
           this.#flow(),
           this.controls(),
+          this.#setActions(),
           new Tabs({
             tabs: this.tabs(),
             active: this.tabs().some((t) => t.id === this.activeTab) ? this.activeTab : 'court',
@@ -213,6 +214,17 @@ export class MatchView extends View {
       line('When', d.dateLabel),
       line('Venue', d.venue),
       line('Referee', d.refereeLabel),
+    );
+  }
+
+  /** Scorer and coach: stop the live set early (forfeit, venue safety, other) or take points off a team (a rotation fault awarded later). */
+  #setActions() {
+    if (this.readOnly || !this.match.state.isLive) return null;
+    return h(
+      'div',
+      { class: 'flex wrap gap-2' },
+      h('button', { class: 'btn btn-sm', onClick: () => RemovePointsDialog.open(this.controller) }, 'Remove points'),
+      h('button', { class: 'btn btn-danger btn-sm', onClick: () => EndSetEarlyDialog.open(this.controller) }, 'End set early'),
     );
   }
 
@@ -340,6 +352,9 @@ export class MatchView extends View {
     );
   }
 
+  /** Called after a timeout was recorded for `side`. Subclasses can react (the scorer starts the countdown). */
+  onTimeout() {}
+
   /** Timeout button shared by both roles. */
   timeoutButton(side, extraClass = '') {
     const { state, config } = this.match;
@@ -350,7 +365,9 @@ export class MatchView extends View {
       {
         class: cx('btn', extraClass),
         disabled: !state.isLive || (left !== null && left <= 0),
-        onClick: () => this.controller.timeout(side),
+        onClick: () => {
+          if (this.controller.timeout(side)) this.onTimeout(side);
+        },
       },
       `Timeout (${left ?? '∞'})`,
     );
