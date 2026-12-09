@@ -10,6 +10,7 @@ import {
   SKILLS,
   otherSide,
 } from './constants.js';
+import { clockTime } from '../core/time.js';
 import { DomainError } from './errors.js';
 import { rotate } from './rotation.js';
 
@@ -855,6 +856,11 @@ export class MatchState {
     set.early = { reason, note: detail };
     const why = `${EARLY_REASONS[reason]}${detail ? `: ${detail}` : ''}`;
     this.log.push({ id: `${event.id}-early`, type: 'setEndedEarly', t, set: set.number, side: awardedTo, text: `Set ${set.number} ended early (${why})`, score: `${set.score.home}–${set.score.away}` });
+    // an early end is always a remark too: when it happened, the score, why, and what it meant for the set and the match
+    const at = clockTime(t);
+    const score = `${this.#name('home')} ${set.score.home}–${set.score.away} ${this.#name('away')}`;
+    const outcome = `Set awarded to ${this.#name(awardedTo)}.${winner ? ` ${this.#name(winner)} win the match${endMatch && !wonOutright ? ' (match ended early too)' : ''}.` : ''}`;
+    this.log.push({ id: `${event.id}-remark`, type: 'remark', t, set: set.number, side: null, text: `Ended early${at ? ` at ${at}` : ''}, score ${score} (${why}). ${outcome}`, score: `${set.score.home}–${set.score.away}` });
     if (!winner) return;
     this.winner = winner;
     this.clock.endedAt = t;

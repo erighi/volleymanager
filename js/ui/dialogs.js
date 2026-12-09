@@ -3,7 +3,9 @@ import { clockTime } from '../core/time.js';
 import { ScoreSheet } from '../components/ScoreSheet.js';
 import { SignaturePad } from '../components/SignaturePad.js';
 import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
+import { Court } from '../components/Court.js';
 import { pie } from '../components/Pie.js';
+import { Selection } from '../core/Selection.js';
 import { COURT_LAYOUT, EARLY_REASONS, FORMATIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
 import { Team } from '../models/Team.js';
 import { DomainError } from '../models/errors.js';
@@ -69,30 +71,36 @@ export class SubstitutionDialog {
     const max = match.config.subsPerSet;
     const bench = state.subOptions(side, outId);
 
+    // the team's pie shows who is going off; the players who can come on are a vertical column beside it
+    const selection = new Selection();
+    selection.toggle(side, outId);
+    const benchColumn = (close) =>
+      bench.length
+        ? h(
+            'div',
+            { class: 'bench-column flex col gap-2', 'aria-label': 'Players who can come on' },
+            bench.map((p) =>
+              h(
+                'button',
+                {
+                  class: 'btn btn-side flex col',
+                  disabled: max !== null && used >= max,
+                  onClick: () => substituteWithCaptain(controller, side, outId, p.id, { done: close }),
+                },
+                h('span', { class: 'text-lg bold' }, String(p.number)),
+                team.marks(p) ? h('span', { class: 'text-xs text-side bold' }, team.marks(p)) : null,
+                p.name ? h('span', { class: 'text-xs truncate' }, p.name) : null,
+              ),
+            ),
+          )
+        : h('p', { class: 'text-sm' }, state.isLocked(side, outId) ? `${out.label} has already been swapped this set.` : 'Nobody available to come on.');
+
     return Modal.open(`${team.name}: replace ${out.label}`, (close) =>
       h(
         'div',
         { class: `side-${side} flex col gap-3` },
         h('p', { class: 'text-sm text-muted' }, `Substitutions used: ${used} of ${max ?? 'unlimited'}`),
-        bench.length
-          ? h(
-              'div',
-              { class: 'grid cols-3 gap-2' },
-              bench.map((p) =>
-                h(
-                  'button',
-                  {
-                    class: 'btn btn-side flex col',
-                    disabled: max !== null && used >= max,
-                    onClick: () => substituteWithCaptain(controller, side, outId, p.id, { done: close }),
-                  },
-                  h('span', { class: 'text-lg bold' }, String(p.number)),
-                  team.marks(p) ? h('span', { class: 'text-xs text-side bold' }, team.marks(p)) : null,
-                  p.name ? h('span', { class: 'text-xs truncate' }, p.name) : null,
-                ),
-              ),
-            )
-          : h('p', {}, state.isLocked(side, outId) ? `${out.label} has already been swapped this set.` : 'Nobody available to come on.'),
+        h('div', { class: 'flex gap-3 items-start' }, h('div', { class: 'grow' }, new Court({ match, side, selection }).render()), benchColumn(close)),
       ),
     );
   }
