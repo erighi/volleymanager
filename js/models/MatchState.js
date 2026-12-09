@@ -316,6 +316,8 @@ export class MatchState {
         return this.#formation(event);
       case 'note':
         return this.#note(event);
+      case 'remark':
+        return this.#remark(event);
       case 'scout':
         return this.#scout(event);
       case 'planSub':
@@ -538,6 +540,13 @@ export class MatchState {
   #signRoster(event) {
     const { side, signature } = event;
     this.#assertSide(side);
+    if (signature === null) {
+      // the roster changed after it was signed: the signature no longer covers it
+      if (this.current) throw new DomainError('The match has started: rosters can no longer be changed');
+      this.rosterSignatures[side] = null;
+      this.#log(event, `${this.#name(side)}: roster changed, signature cleared`, null);
+      return;
+    }
     if (typeof signature !== 'string' || !signature.startsWith('data:image/png;base64,') || signature.length > 80_000) {
       throw new DomainError('The signature must be a small drawing');
     }
@@ -660,6 +669,19 @@ export class MatchState {
     const player = event.playerId ? this.match.team(event.side)?.player(event.playerId) : null;
     const about = player ? ` (${this.#name(event.side)} ${player.label})` : '';
     this.#log({ ...event, side: player ? event.side : null }, `Note${about}: ${event.text}`, this.current);
+  }
+
+  /** A remark about the match (a delay, a protest, a ball change...): kept with the set it was made in, shown in the recaps and on the scoresheet. */
+  #remark(event) {
+    const text = String(event.text ?? '').trim();
+    if (!text) throw new DomainError('Write the remark first');
+    if (text.length > 500) throw new DomainError('A remark can have at most 500 characters');
+    this.#log({ ...event, text, side: null }, text, this.current);
+  }
+
+  /** The remarks made so far, oldest first; of one set when `setNumber` is given. */
+  remarks(setNumber = null) {
+    return this.log.filter((e) => e.type === 'remark' && (setNumber === null || e.set === setNumber));
   }
 
   /** Coach scouting mark: one graded touch (0 to 3) by one player. Never changes the score. */

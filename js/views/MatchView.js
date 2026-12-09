@@ -7,7 +7,7 @@ import { EventLog } from '../components/EventLog.js';
 import { Breadcrumbs } from '../components/Breadcrumbs.js';
 import { Scoreboard } from '../components/Scoreboard.js';
 import { Tabs } from '../components/Tabs.js';
-import { EndSetEarlyDialog, RemovePointsDialog, LineupDialog, MatchDetailsDialog, MatchRecapDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
+import { EndSetEarlyDialog, RemarkDialog, RemovePointsDialog, LineupDialog, MatchDetailsDialog, MatchRecapDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
 import { SIDES } from '../models/constants.js';
 import { Toast } from '../ui/Toast.js';
 
@@ -75,6 +75,10 @@ export class MatchView extends View {
   get hasMatchRecap() {
     return false;
   }
+  /** Whether the end of the match brings up the recap even though this screen does not confirm anything (the coach's). */
+  get showsEndRecap() {
+    return false;
+  }
   /** Whether the breadcrumbs carry a Scoresheet link (the scorer's official sheet). */
   get hasScoresheet() {
     const { scoresheet } = this.role;
@@ -123,11 +127,13 @@ export class MatchView extends View {
     this.awaitingEnd = awaiting;
     this.refresh();
     if (justSwapped) SwitchSidesDialog.open(this.match);
+    const controller = this.readOnly ? null : this.controller; // remarks can be added in the recaps
     if (this.hasMatchRecap && (justDecided || justOver)) {
       // The deciding set gets one recap of the whole match instead of two stacked popups.
       if (state.decided?.kind === 'set') SetRecapDialog.open(this.match, state.decided.set, { controller: this.controller });
       else MatchRecapDialog.open(this.controller);
-    } else if (justFinished && !awaiting && !wasAwaiting) SetRecapDialog.open(this.match, justFinished.number);
+    } else if (this.showsEndRecap && justOver && !this.readOnly) MatchRecapDialog.open(this.controller);
+    else if (justFinished && !awaiting && !wasAwaiting) SetRecapDialog.open(this.match, justFinished.number, { controller });
   }
 
   /** A read-only role (the spectator) can look at everything and change nothing. */
@@ -228,6 +234,7 @@ export class MatchView extends View {
       { class: 'flex wrap gap-2' },
       // where the details box is not shown, the details are edited from here
       this.courtsUnderScore ? h('button', { class: 'btn btn-sm', onClick: () => MatchDetailsDialog.open(this.controller) }, 'Match details') : null,
+      h('button', { class: 'btn btn-sm', onClick: () => RemarkDialog.open(this.controller) }, 'Remarks'),
       live ? h('button', { class: 'btn btn-sm', onClick: () => RemovePointsDialog.open(this.controller) }, 'Remove points') : null,
       live ? h('button', { class: 'btn btn-danger btn-sm', onClick: () => EndSetEarlyDialog.open(this.controller) }, 'End set early') : null,
     );
@@ -265,7 +272,7 @@ export class MatchView extends View {
         h('span', { class: 'text-xl bold text-side' }, `${winner} win`),
         h('span', { class: 'text-lg tabular' }, `${state.setsWon.home}–${state.setsWon.away}`),
         this.#recapButton(),
-        this.hasMatchRecap ? h('button', { class: 'btn btn-sm', onClick: () => MatchRecapDialog.open(this.controller) }, 'Match recap') : null,
+        this.hasMatchRecap || (this.showsEndRecap && !this.readOnly) ? h('button', { class: 'btn btn-sm', onClick: () => MatchRecapDialog.open(this.controller) }, 'Match recap') : null,
         this.readOnly ? null : h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last action'),
       );
     }

@@ -97,6 +97,28 @@ export class Match {
     return event;
   }
 
+  /**
+   * Change a team's roster (its players and captain). Allowed until the first whistle; after that, never.
+   * A lineup that is already confirmed must still be playable: its players stay and the captain does not change.
+   * Returns true when something changed.
+   */
+  replaceRoster(side, players, captainId) {
+    if (this.state.current) throw new DomainError('The match has started: rosters can no longer be changed');
+    const team = this.team(side);
+    const changed = JSON.stringify([team.players, team.captainId]) !== JSON.stringify([players, captainId]);
+    const confirmed = this.state.pendingLineups?.[side];
+    if (confirmed) {
+      const ids = new Set(players.map((p) => p.id));
+      if (!confirmed.every((id) => ids.has(id)) || captainId !== team.captainId) {
+        throw new DomainError('The lineup is already confirmed: undo it before changing those players or the captain');
+      }
+    }
+    team.players = players;
+    team.captainId = captainId;
+    this.#state = null;
+    return changed;
+  }
+
   undo() {
     if (!this.events.length) throw new DomainError('Nothing to undo');
     this.events.pop();

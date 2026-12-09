@@ -17,6 +17,11 @@ import { MatchView } from './MatchView.js';
  * or writes the scorer's official record.
  */
 export class CoachView extends MatchView {
+  /** The coach gets the recap of the match too (with its remarks), though nothing is confirmed on this screen. */
+  get showsEndRecap() {
+    return true;
+  }
+
   tabs() {
     return [
       { id: 'court', label: 'Court' },

@@ -1,5 +1,7 @@
 import { cx, h } from '../core/dom.js';
 import { clockTime } from '../core/time.js';
+import { ScoreSheet } from '../components/ScoreSheet.js';
+import { SignaturePad } from '../components/SignaturePad.js';
 import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
 import { pie } from '../components/Pie.js';
 import { COURT_LAYOUT, EARLY_REASONS, FORMATIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
@@ -640,6 +642,77 @@ export class RemovePointsDialog {
   }
 }
 
+/** After a signature is saved: the scoresheet column it went into, with that box pointed out. */
+export class SignedDialog {
+  static open(match, { highlight, where }) {
+    const tournament = null;
+    const close = Modal.open('Signature saved', (close) =>
+      h(
+        'div',
+        { class: 'flex col gap-3' },
+        h('p', { class: 'text-sm' }, `Saved on the scoresheet: ${where}.`),
+        new ScoreSheet(match, tournament, { only: 'side', highlight }).render(),
+        h('button', { class: 'btn btn-primary', type: 'button', onClick: close }, 'Done'),
+      ),
+    );
+    // the box the signature went into may be below the fold of the popup
+    setTimeout(() => document.querySelector('.modal .sheet-highlight')?.scrollIntoView({ block: 'center' }), 0);
+    return close;
+  }
+}
+
+/**
+ * The remarks of the match (or of one set) as a list, and, with a `controller`, a box to add another.
+ * Shared by the Remarks button and the recaps, so a remark written in one place shows in the others.
+ */
+export function remarksBlock(match, { controller = null, setNumber = null } = {}) {
+  const row = (entry) =>
+    h(
+      'div',
+      { class: 'flex items-start gap-3 py-1 border-b text-sm' },
+      h('span', { class: 'text-xs text-muted shrink-0 tabular' }, [entry.set ? `S${entry.set}` : '', clockTime(entry.t)].filter(Boolean).join(' · ')),
+      h('span', { class: 'grow' }, entry.text),
+    );
+  const list = h('div', { class: 'flex col', 'aria-label': 'Remarks' });
+  const empty = h('p', { class: 'text-sm text-muted' }, 'No remarks yet.');
+  const paint = () => {
+    const entries = match.state.remarks(setNumber);
+    list.replaceChildren(...entries.map(row));
+    empty.hidden = entries.length > 0;
+  };
+  paint();
+  const parts = [h('h3', { class: 'text-sm upper text-muted bold' }, 'Remarks'), list, empty];
+  if (controller) {
+    const input = h('textarea', { class: 'textarea', rows: 3, maxlength: 500, placeholder: 'e.g. Delay in set 2, ball changed, protest lodged', 'aria-label': 'New remark' });
+    parts.push(
+      input,
+      h(
+        'button',
+        {
+          class: 'btn',
+          type: 'button',
+          onClick: () => {
+            if (!input.value.trim() || !controller.remark(input.value)) return;
+            input.value = '';
+            paint();
+          },
+        },
+        'Add remark',
+      ),
+    );
+  }
+  return h('div', { class: 'flex col gap-2', 'aria-label': 'Remarks block' }, ...parts);
+}
+
+/** The Remarks button of the scorer and the coach: write a remark about the match. */
+export class RemarkDialog {
+  static open(controller) {
+    return Modal.open('Remarks', (close) =>
+      h('div', { class: 'flex col gap-3' }, remarksBlock(controller.match, { controller }), h('button', { class: 'btn btn-primary', type: 'button', onClick: close }, 'Done')),
+    );
+  }
+}
+
 export class SetRecapDialog {
   /** With the scorer's `controller`, a set that is decided but not recorded is confirmed here. */
   static open(match, number, { controller = null } = {}) {
@@ -686,6 +759,7 @@ export class SetRecapDialog {
           row('Substitutions', recap.subs.home, recap.subs.away),
         ),
         h('span', { class: 'text-sm text-muted text-center' }, `Lead changed ${recap.leadChanges} ${recap.leadChanges === 1 ? 'time' : 'times'}`),
+        remarksBlock(match, { controller, setNumber: number }),
         confirming
           ? h(
               'div',
@@ -703,95 +777,104 @@ export class SetRecapDialog {
 /**
  * The scorer's end-of-match recap: (when the last point has decided the match, the scorer confirms it
  * here and only then does the match end) who won, the score of every set, the totals, how long it took
- * and the notes kept on the match. Notes can still be added here (`controller` given); each one
- * goes into the record like any other note.
+ * and the remarks kept on the match. Remarks can still be added here; each one goes into the record.
  */
 export class MatchRecapDialog {
   static open(controller) {
     const { match } = controller;
+    if (match.state.status !== 'finished' && match.state.status !== 'awaiting_end') return null;
+    const body = h('div', { class: 'flex col gap-3', 'aria-label': 'Match recap' });
+    let close = () => {};
+    const draw = () => body.replaceChildren(...MatchRecapDialog.#content(controller, () => close(), draw));
+    draw();
+    close = Modal.open('Match recap', body);
+    return close;
+  }
+
+  static #content(controller, close, draw) {
+    const { match } = controller;
     const { state } = match;
     const awaiting = state.status === 'awaiting_end';
-    if (state.status !== 'finished' && !awaiting) return null;
     const winnerSide = awaiting ? state.decided.side : state.winner;
     const name = (side) => match.team(side).name;
     const loser = otherSide(winnerSide);
     const total = state.totalPoints();
     const minutes = state.clock.startedAt != null && (state.clock.endedAt != null || awaiting) ? Math.max(1, Math.round(state.elapsedMs() / 60000)) : null;
-    const noteRow = (entry) =>
+    return [
       h(
         'div',
-        { class: 'flex items-start gap-3 py-1 border-b text-sm' },
-        h('span', { class: 'text-xs text-muted shrink-0 tabular' }, [entry.set ? `S${entry.set}` : '', clockTime(entry.t)].filter(Boolean).join(' · ')),
-        h('span', { class: 'grow' }, entry.text.replace(/^Note/, 'Note')),
-      );
-    const notes = h('div', { class: 'flex col', 'aria-label': 'Match notes' }, state.log.filter((e) => e.type === 'note').map(noteRow));
-    const empty = h('p', { class: 'text-sm text-muted' }, 'No notes yet.');
-    const syncEmpty = () => {
-      empty.hidden = notes.children.length > 0;
-    };
-    syncEmpty();
-    const input = h('textarea', { class: 'textarea', rows: 3, placeholder: 'e.g. Delay in set 2, ball changed, protest lodged', 'aria-label': 'New match note' });
+        { class: `side-${winnerSide} flex col items-center gap-1 text-center` },
+        h('span', { class: 'text-xs upper text-muted' }, awaiting ? 'The last point decided the match' : 'Match won by'),
+        h('span', { class: 'text-xl bold text-side' }, name(winnerSide)),
+        h('span', { class: 'text-xl bold tabular' }, `${state.setsWon[winnerSide]}–${state.setsWon[loser]}`),
+        h('span', { class: 'text-sm text-muted' }, [`${total.home}–${total.away} in points`, minutes != null ? `${minutes} min` : null].filter(Boolean).join(' · ')),
+      ),
+      h(
+        'table',
+        { class: 'table text-sm tabular', 'aria-label': 'Match set scores' },
+        h('thead', {}, h('tr', {}, ...['Set', name('home'), name('away')].map((label) => h('th', {}, label)))),
+        h(
+          'tbody',
+          {},
+          state.sets.map((set) =>
+            h(
+              'tr',
+              {},
+              h('td', {}, String(set.number)),
+              h('td', { class: set.winner === 'home' ? 'bold' : '' }, String(set.score.home)),
+              h('td', { class: set.winner === 'away' ? 'bold' : '' }, String(set.score.away)),
+            ),
+          ),
+          h('tr', { class: 'is-leader' }, h('td', {}, 'Total'), h('td', {}, String(total.home)), h('td', {}, String(total.away))),
+        ),
+      ),
+      remarksBlock(match, { controller }),
+      // the official report: once the match is confirmed, the captains, the referees and the scorer sign it here
+      awaiting || match.role !== 'scorer' ? null : MatchRecapDialog.#signatures(controller, draw),
+      awaiting
+        ? h(
+            'div',
+            { class: 'flex col gap-2' },
+            h('p', { class: 'text-xs text-muted text-center' }, 'The match ends when you confirm. Until then you can still undo the last point. The scoresheet is signed after that.'),
+            h('button', { class: 'btn btn-primary btn-lg w-full', type: 'button', onClick: () => controller.confirmEnd() && draw() }, 'Confirm end of match'),
+            h('button', { class: 'btn w-full', type: 'button', onClick: close }, 'Not yet'),
+          )
+        : h('button', { class: 'btn btn-primary w-full', type: 'button', onClick: close }, 'Done'),
+    ];
+  }
 
-    return Modal.open('Match recap', (close) =>
-      h(
-        'div',
-        { class: 'flex col gap-3', 'aria-label': 'Match recap' },
+  /** The signatures still missing after the match: each is saved on the scoresheet, which pops up to show where. */
+  static #signatures(controller, draw) {
+    const { match } = controller;
+    const name = (side) => match.team(side).name;
+    const slots = [
+      ['captainHome', `${name('home')}: captain`, `the "Captain" box of the ${name('home')} side`],
+      ['captainAway', `${name('away')}: captain`, `the "Captain" box of the ${name('away')} side`],
+      ['referee1', '1st Referee', 'the "1st Referee" box'],
+      ['referee2', '2nd Referee', 'the "2nd Referee" box'],
+      ['scorer', 'Scorer', 'the "Scorer" box'],
+    ];
+    const missing = slots.filter(([key]) => !match.state.matchSignatures[key]);
+    const signed = slots.length - missing.length;
+    return h(
+      'div',
+      { class: 'flex col gap-3', 'aria-label': 'Signatures after match' },
+      h('h3', { class: 'text-sm upper text-muted bold' }, `Signatures after match (${signed}/${slots.length})`),
+      missing.length ? null : h('p', { class: 'text-sm' }, 'Everyone has signed. The signatures are on the scoresheet.'),
+      missing.map(([key, label, where]) =>
         h(
           'div',
-          { class: `side-${winnerSide} flex col items-center gap-1 text-center` },
-          h('span', { class: 'text-xs upper text-muted' }, awaiting ? 'The last point decided the match' : 'Match won by'),
-          h('span', { class: 'text-xl bold text-side' }, name(winnerSide)),
-          h('span', { class: 'text-xl bold tabular' }, `${state.setsWon[winnerSide]}–${state.setsWon[loser]}`),
-          h('span', { class: 'text-sm text-muted' }, [`${total.home}–${total.away} in points`, minutes != null ? `${minutes} min` : null].filter(Boolean).join(' · ')),
-        ),
-        h(
-          'table',
-          { class: 'table text-sm tabular', 'aria-label': 'Match set scores' },
-          h('thead', {}, h('tr', {}, ...['Set', name('home'), name('away')].map((label) => h('th', {}, label)))),
-          h(
-            'tbody',
-            {},
-            state.sets.map((set) =>
-              h(
-                'tr',
-                {},
-                h('td', {}, String(set.number)),
-                h('td', { class: set.winner === 'home' ? 'bold' : '' }, String(set.score.home)),
-                h('td', { class: set.winner === 'away' ? 'bold' : '' }, String(set.score.away)),
-              ),
-            ),
-            h('tr', { class: 'is-leader' }, h('td', {}, 'Total'), h('td', {}, String(total.home)), h('td', {}, String(total.away))),
-          ),
-        ),
-        h('h3', { class: 'text-sm upper text-muted bold' }, 'Notes'),
-        notes,
-        empty,
-        input,
-        h(
-          'button',
-          {
-            class: 'btn',
-            type: 'button',
-            onClick: () => {
-              const text = input.value.trim();
-              if (!text || !controller.note(text)) return;
-              const entry = controller.match.state.log.filter((e) => e.type === 'note').at(-1);
-              notes.append(noteRow(entry));
-              input.value = '';
-              syncEmpty();
+          { class: 'flex col gap-2', 'aria-label': label },
+          h('span', { class: 'text-sm bold' }, label),
+          new SignaturePad({
+            label,
+            onSave: (png) => {
+              if (!controller.signMatch(key, png)) return;
+              draw();
+              SignedDialog.open(match, { highlight: `match-${key}`, where: `${where} of "Signatures after match"` });
             },
-          },
-          'Add note',
+          }).render(),
         ),
-        awaiting
-          ? h(
-              'div',
-              { class: 'flex col gap-2' },
-              h('p', { class: 'text-xs text-muted text-center' }, 'The match ends when you confirm. Until then you can still undo the last point.'),
-              h('button', { class: 'btn btn-primary btn-lg w-full', type: 'button', onClick: () => controller.confirmEnd() && close() }, 'Confirm end of match'),
-              h('button', { class: 'btn w-full', type: 'button', onClick: close }, 'Not yet'),
-            )
-          : h('button', { class: 'btn btn-primary w-full', type: 'button', onClick: close }, 'Done'),
       ),
     );
   }

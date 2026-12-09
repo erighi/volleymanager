@@ -1,6 +1,8 @@
 import { h } from '../core/dom.js';
 import { SignaturePad } from '../components/SignaturePad.js';
-import { SubstitutionDialog } from '../ui/dialogs.js';
+import { MatchRosterEditor } from '../components/MatchRosterEditor.js';
+import { openMatchRosterDialog } from '../ui/MatchRosterDialog.js';
+import { SignedDialog, SubstitutionDialog } from '../ui/dialogs.js';
 import { TimeoutTimer } from '../ui/TimeoutTimer.js';
 import { MatchView } from './MatchView.js';
 
@@ -43,57 +45,79 @@ export class ScorerView extends MatchView {
     TimeoutTimer.start(side, this.match.team(side).name);
   }
 
-  resigning = new Set(); // signers whose signature is being redone
+  /** Until the first whistle the rosters can still be changed: one button per team. After that, no changes are possible. */
+  #rosterButtons() {
+    const { state } = this.match;
+    if (state.current) return null;
+    return h(
+      'section',
+      { class: 'card flex col gap-3', 'aria-label': 'Team rosters' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'Team rosters'),
+      h('span', { class: 'text-xs text-muted' }, 'A roster can be changed until the match starts.'),
+      this.sidesOnScreen().map((side) => {
+        const team = this.match.team(side);
+        const roster = new MatchRosterEditor(12, team);
+        return h(
+          'div',
+          { class: `side-${side} flex items-center gap-2` },
+          h(
+            'button',
+            {
+              class: 'btn grow',
+              type: 'button',
+              'aria-label': `${team.name} roster`,
+              onClick: () =>
+                openMatchRosterDialog({
+                  title: `${team.name} roster`,
+                  roster,
+                  save: (entries) => this.controller.updateRoster(side, entries),
+                  onSign: (png) => this.controller.signRoster(side, png),
+                }),
+            },
+            `${team.name} roster · ${roster.summary()}`,
+          ),
+          h('span', { class: state.rosterSignatures[side] ? 'chip chip-done' : 'chip' }, state.rosterSignatures[side] ? 'Signed' : 'Not signed'),
+        );
+      }),
+    );
+  }
 
-  /** A signature box: the saved signature with "Sign again", or a pad to sign on. */
-  #signer(key, label, signed, save, sideClass = '') {
-    const redo = this.resigning.has(key);
+  /** A box to sign in. Once saved, the scoresheet shows where the signature went. */
+  #signer(label, save, sideClass = '') {
     return h(
       'div',
       { class: `${sideClass} flex col gap-2`, 'aria-label': label },
       h('span', { class: 'text-sm bold text-side' }, label),
-      signed && !redo
-        ? h(
-            'div',
-            { class: 'flex items-center gap-3' },
-            h('img', { class: 'signature-image', src: signed, alt: `${label} signature` }),
-            h('button', { class: 'btn btn-sm', type: 'button', onClick: () => (this.resigning.add(key), this.refresh()) }, 'Sign again'),
-          )
-        : new SignaturePad({ label, onSave: (png) => (this.resigning.delete(key), save(png)) }).render(),
+      new SignaturePad({ label, onSave: save }).render(),
     );
   }
 
-  /** The coach or captain of each team signs the roster they handed in; it is printed under the roster on the scoresheet. */
+  /** Saves a signature, then pops up the scoresheet with the box it was saved in. */
+  #saved(ok, highlight, where) {
+    if (ok) SignedDialog.open(this.match, { highlight, where });
+  }
+
+  /**
+   * The signatures still missing: the coach or captain of each team signs the roster they handed in. A signature that is
+   * saved leaves this page (it is on the scoresheet), and the section goes when nothing is left to sign. The signatures
+   * after the match are in the end-of-match recap.
+   */
   rosterSignatures() {
     const { state } = this.match;
-    const roster = h(
-      'section',
-      { class: 'card flex col gap-3', 'aria-label': 'Roster signatures' },
-      h('h2', { class: 'text-sm upper text-muted bold' }, 'Roster signatures'),
-      this.sidesOnScreen().map((side) =>
-        this.#signer(`roster-${side}`, `${this.match.team(side).name}: coach or captain`, state.rosterSignatures[side], (png) => this.controller.signRoster(side, png), `side-${side}`),
-      ),
-    );
-    if (!state.winner) return roster;
-    // once the match is over the scoresheet is signed too
-    const slots = [
-      ['captainHome', `${this.match.team('home').name}: captain`],
-      ['captainAway', `${this.match.team('away').name}: captain`],
-      ['referee1', '1st Referee'],
-      ['referee2', '2nd Referee'],
-      ['scorer', 'Scorer'],
-    ];
-    return h(
-      'div',
-      { class: 'flex col gap-4' },
-      h(
-        'section',
-        { class: 'card flex col gap-3', 'aria-label': 'Signatures after match' },
-        h('h2', { class: 'text-sm upper text-muted bold' }, 'Signatures after match'),
-        slots.map(([key, label]) => this.#signer(`match-${key}`, label, state.matchSignatures[key], (png) => this.controller.signMatch(key, png))),
-      ),
-      roster,
-    );
+    const name = (side) => this.match.team(side).name;
+    const roster = this.sidesOnScreen()
+      .filter((side) => !state.rosterSignatures[side])
+      .map((side) =>
+        this.#signer(
+          `${name(side)}: coach or captain`,
+          (png) => this.#saved(this.controller.signRoster(side, png), `roster-${side}`, `the "Captain or coach signature" box under the ${name(side)} roster`),
+          `side-${side}`,
+        ),
+      );
+    const section = (title, boxes) =>
+      boxes.length ? h('section', { class: 'card flex col gap-3', 'aria-label': title }, h('h2', { class: 'text-sm upper text-muted bold' }, title), boxes) : null;
+    const sections = [this.#rosterButtons(), section('Roster signatures', roster)].filter(Boolean);
+    return sections.length ? h('div', { class: 'flex col gap-4' }, sections) : null;
   }
 
   controls() {

@@ -14,15 +14,17 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
  */
 export class ScoreSheet extends Component {
   /** `tournament` (when the match belongs to one) fills in what the match itself leaves blank. */
-  constructor(match, tournament = null) {
+  constructor(match, tournament = null, { only = null, highlight = null } = {}) {
     super();
     this.match = match;
     this.tournament = tournament;
+    this.only = only; // 'side': just the rosters, totals and signatures column
+    this.highlight = highlight; // the signature box to point at: 'roster-home', 'roster-away' or 'match-<signer>'
   }
 
   render() {
     const { match } = this;
-    const { state } = match;
+    if (this.only === 'side') return h('div', { class: 'sheet-excerpt', 'aria-label': 'Scoresheet, rosters and signatures' }, this.#rosters());
     return h(
       'div',
       { class: 'sheet flex col gap-4', 'aria-label': 'Scoresheet' },
@@ -78,7 +80,20 @@ export class ScoreSheet extends Component {
     return h(
       'table',
       { class: 'sheet-setstats sheet-remarks', 'aria-label': 'Remarks' },
-      h('tbody', {}, h('tr', {}, h('th', { class: 'sheet-sub' }, 'REMARKS')), h('tr', {}, h('td', { class: 'sheet-remarks-box' }))),
+      h(
+        'tbody',
+        {},
+        h('tr', {}, h('th', { class: 'sheet-sub' }, 'REMARKS')),
+        h(
+          'tr',
+          {},
+          h(
+            'td',
+            { class: 'sheet-remarks-box' },
+            this.match.state.remarks().map((e) => h('div', { class: 'sheet-remark' }, e.set ? `Set ${e.set}: ${e.text}` : e.text)),
+          ),
+        ),
+      ),
     );
   }
 
@@ -86,7 +101,7 @@ export class ScoreSheet extends Component {
   #signatures() {
     const signed = this.match.state.matchSignatures;
     const box = (label, span, key) =>
-      h('td', { colspan: span, class: 'sheet-signbox' }, h('span', { class: 'sheet-watermark' }, label), signed[key] ? h('img', { class: 'sheet-signature', src: signed[key], alt: `${label} signature` }) : null);
+      h('td', { colspan: span, class: cx('sheet-signbox', this.highlight === `match-${key}` && 'sheet-highlight') } , h('span', { class: 'sheet-watermark' }, label), signed[key] ? h('img', { class: 'sheet-signature', src: signed[key], alt: `${label} signature` }) : null);
     return h(
       'table',
       { class: 'sheet-setstats sheet-signatures', 'aria-label': 'Signatures after match' },
@@ -123,7 +138,7 @@ export class ScoreSheet extends Component {
       ...Array.from({ length: 12 }, (_, i) => h('tr', { class: 'sheet-player' }, ...cells(field, i))),
       h('tr', {}, h('th', { colspan: 4, class: 'sheet-sub' }, 'Liberos')),
       ...Array.from({ length: 2 }, (_, i) => h('tr', { class: 'sheet-libero' }, ...cells(liberos, i))),
-      h('tr', {}, ...teams.map((t, i) => h('td', { colspan: 2, class: 'sheet-sign' }, h('span', { class: 'text-xs text-muted' }, 'Captain or coach signature'), this.#rosterSignature(SIDES[i], t.name)))),
+      h('tr', {}, ...teams.map((t, i) => h('td', { colspan: 2, class: cx('sheet-sign', this.highlight === `roster-${SIDES[i]}` && 'sheet-highlight') }, h('span', { class: 'text-xs text-muted' }, 'Captain or coach signature'), this.#rosterSignature(SIDES[i], t.name)))),
     ];
     return h(
       'aside',

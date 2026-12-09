@@ -1,5 +1,7 @@
 import { EventEmitter } from '../core/EventEmitter.js';
+import { Player } from '../models/Player.js';
 import { DomainError } from '../models/errors.js';
+import { Team } from '../models/Team.js';
 
 /**
  * The only thing views talk to. Applies a command to the match, persists it,
@@ -68,6 +70,24 @@ export class MatchController extends EventEmitter {
     return this.#commit(() => this.match.record('endSetEarly', { reason, note, awardedTo, endMatch, ...(matchWinner ? { matchWinner } : {}) }));
   }
 
+  /**
+   * Change a team's roster until the match starts. `entries` are the rows of the roster editor
+   * ({ id?, number, name, position, captain }). A roster that changed after it was signed loses its signature.
+   */
+  updateRoster(side, entries) {
+    return this.#commit(
+      () => {
+        Team.checkRoster(entries);
+        Team.checkMatchRoster(entries);
+        const players = entries.map((e) => new Player({ id: e.id ?? undefined, number: e.number, name: e.name, position: e.position }));
+        const captainId = players[entries.findIndex((e) => e.captain)].id;
+        const changed = this.match.replaceRoster(side, players, captainId);
+        if (changed && this.match.state.rosterSignatures[side]) this.match.record('signRoster', { side, signature: null });
+      },
+      { info: true },
+    );
+  }
+
   /** The coach or captain of `side` signs the roster they handed in (`signature` is a PNG data URL). */
   signRoster(side, signature) {
     return this.#commit(() => this.match.record('signRoster', { side, signature }));
@@ -91,6 +111,11 @@ export class MatchController extends EventEmitter {
   /** The scorer confirms the decided result: the match ends (its end time is the last point). */
   confirmEnd() {
     return this.#commit(() => this.match.record('confirmEnd'));
+  }
+
+  /** A remark about the match, kept in the recaps and on the scoresheet. */
+  remark(text) {
+    return this.#commit(() => this.match.record('remark', { text }));
   }
 
   /** `about` optionally ties the note to one player: { side, playerId }. */
