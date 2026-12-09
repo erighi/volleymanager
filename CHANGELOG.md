@@ -2,6 +2,41 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.90.0
+
+- Scorer: the signatures after the match (both captains, the 1st and 2nd referee, the scorer) are now in the end-of-match recap popup, not on the match page. Confirming the end of the match keeps the popup open and turns it into the signing step; each saved signature shows the scoresheet box it went into, and the popup shows how many have signed. The "Match recap" button reopens it for anyone who has not signed yet. The coach's recap has no signatures: the scorer's report is the official one, the coach's side is for team stats. Roster signatures stay where they were (before the match).
+
+## 0.89.0
+
+- Scorer: the rosters can be changed until the match starts. Before the first whistle the match page has a "Team rosters" section with a button per team; it opens the same roster dialog, saves the change into the match and asks for a new signature when the roster changed (an unchanged roster keeps its signature). Once the first set starts the section is gone and rosters can no longer be changed (the rules refuse it too). A lineup that is already confirmed keeps working: its players stay and the captain cannot change until the lineup is undone.
+
+## 0.88.0
+
+- Scorer, new match: the two roster tables are replaced by one button per team ("Home team roster · 12 players + 0 liberos", with a Signed / Not signed tag). The coach taps their own team's button and the roster opens in a dialog; **Save roster** checks it and brings up the signature box, so the coach or captain signs what they handed in. The signature goes onto the scoresheet under that team's roster as soon as the match starts. "Sign later" skips it (the match page then asks for it), and saving a changed roster asks for a new signature.
+
+## 0.87.0
+
+- Dark mode: signatures are drawn in black ink, which vanished on the dark scoresheet. Each saved signature now sits on a white patch (on the scoresheet and in the "Signature saved" popup), so it reads in light and dark mode. Printing is unchanged.
+
+## 0.86.0
+
+- Scorer and coach: a "Remarks" button next to "Remove points" and "End set early". A remark (a delay, a ball change, a protest...) is kept with the set it was made in and with the record of whoever wrote it.
+- Remarks show in the end-of-set recap and in the end-of-match recap, where more can be added. The coach now gets the match recap too when the match ends (and a "Match recap" button), with the coach's remarks in it.
+- Scorer: the remarks fill the REMARKS box of the scoresheet, each one with its set. The recap's old "Notes" box is now "Remarks".
+
+## 0.85.0
+
+- Signatures: saving one (a roster signature, or a captain, referee or scorer signature after the match) pops up the scoresheet's rosters and signatures column with the box it went into outlined and pulsing, and a line saying which box it is. Close it with Done.
+- A signature that is saved no longer stays on the toss page (or the match page): only the signatures still missing are shown, and the whole section goes when nothing is left to sign. The signatures live on the scoresheet.
+
+## 0.84.0
+
+- New tournament: the app no longer generates a round robin (rounds of matches). The list of matches starts empty and the organiser adds each match, choosing who plays whom. A tournament needs at least one match. The "Round robin / Choose matches" switch and "Reset to round robin" are gone. Tournaments created earlier keep their rounds.
+
+## 0.83.0
+
+- Dark mode: the toss (and every other segmented choice, such as the settings) was hard to read, because the chosen option was darker than the ones not chosen and the labels were grey. The chosen option is now filled with the accent colour, the others have a clear outline and normal text. Light mode gets the same, clearer look.
+
 ## 0.82.0
 
 - Scorer: once the match is over, a "Signatures after match" section appears with a signature box for each captain, the 1st and 2nd referee and the scorer. Each signature (finger, pen or mouse, with Clear, Save and Sign again) is saved with the scorer's record, shows in the log, and is printed in the matching box of the "SIGNATURES AFTER MATCH" table under the rosters. The roster signatures stay below it.

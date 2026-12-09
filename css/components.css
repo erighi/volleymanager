@@ -75,6 +75,9 @@ a.card:active { filter: brightness(1.15); }
 /* ---- scoresheet: a landscape page, on screen and on paper ---- */
 .sheet-wrap { overflow-x: auto; }
 .sheet { min-width: 90rem; }
+.sheet-excerpt { font-size: 0.85em; }
+.sheet-highlight { outline: 3px solid var(--c-accent); outline-offset: -3px; animation: sheet-pulse 1.2s ease-in-out 3; }
+@keyframes sheet-pulse { 50% { background: color-mix(in srgb, var(--c-accent) 25%, transparent); } }
 .sheet-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 24rem;
@@ -90,9 +93,8 @@ a.card:active { filter: brightness(1.15); }
 .sheet-team { font-weight: 700; text-align: center; }
 .sheet-sub { font-weight: 600; text-align: center; }
 .sheet-sign { height: 4rem; vertical-align: top; }
-.sheet-signature { display: block; height: 3rem; max-width: 100%; margin: 0 auto; object-fit: contain; }
+.sheet-signature { display: block; height: 3rem; max-width: 100%; margin: 0 auto; object-fit: contain; background: #fff; border-radius: var(--r-sm); } /* signed in black ink: a white patch keeps it readable in dark mode */
 .signature-canvas { width: 100%; max-width: 24rem; aspect-ratio: 400 / 130; background: #fff; border: 2px dashed var(--c-muted); border-radius: var(--r-md); touch-action: none; }
-.signature-image { height: 4rem; max-width: 12rem; object-fit: contain; background: #fff; border: 1px solid var(--c-line); border-radius: var(--r-sm); }
 .sheet-main { min-width: 0; }
 .sheet-side { min-width: 0; }
 .sheet-player td { height: 1.5rem; }
@@ -133,7 +135,8 @@ a.card:active { filter: brightness(1.15); }
 /* the text follows the width of its cell: four digits and a colon always fit */
 .sheet-sub-cell > span { font-size: min(var(--t-xs), 21cqw); line-height: 1; white-space: nowrap; }
 .sheet-signatures { table-layout: fixed; }
-.sheet-remarks .sheet-remarks-box { height: 7rem; }
+.sheet-remarks .sheet-remarks-box { height: 7rem; vertical-align: top; white-space: normal; text-align: left; font-size: 0.75rem; }
+.sheet-remark { padding: 0.1rem 0; }
 .sheet-signatures .sheet-signbox { position: relative; height: 3.5rem; }
 /* the lineup: six positions and, on the right, the wider column of points and timeouts */
 .sheet-lineup { grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 2.4fr); }
@@ -464,12 +467,14 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--c-muted);
+  color: var(--c-text);
   font-weight: 600;
 }
+.seg-item:not([aria-checked='true']) { border: 1px solid var(--c-line); }
+/* the chosen option is filled with the accent colour, so it reads clearly in light and dark mode */
 .seg-item[aria-checked='true'] {
-  background: var(--c-surface);
-  color: var(--c-text);
+  background: var(--c-accent);
+  color: var(--c-on-accent);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
 }
 

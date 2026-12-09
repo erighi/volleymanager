@@ -1032,3 +1032,39 @@ test('the scoresheet is signed after the match by the captains, the referees and
   assert.throws(() => match.record('signMatch', { signer: 'coach', signature: png }), /Unknown signer/);
   assert.throws(() => match.record('signMatch', { signer: 'scorer', signature: 'x' }), /small drawing/);
 });
+
+test('remarks are kept with the set they were made in', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  match.record('remark', { text: '  Ball changed  ' });
+  points(match, 'home', 3);
+  match.record('remark', { text: 'Protest lodged' });
+  assert.deepEqual(match.state.remarks().map((e) => [e.set, e.text]), [[1, 'Ball changed'], [1, 'Protest lodged']]);
+  assert.equal(match.state.remarks(2).length, 0);
+  assert.throws(() => match.record('remark', { text: '   ' }), /Write the remark/);
+  assert.throws(() => match.record('remark', { text: 'x'.repeat(501) }), /500/);
+});
+
+test('a roster can be changed until the match starts, then never; a changed roster loses its signature', () => {
+  const match = Match.create({ config: new MatchConfig(), home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role: 'scorer' });
+  const repo = new Repository(new JsonStore(new MemoryStorage()), 'vk.test', Match);
+  const entries = (team, edit = (e) => e) => team.players.map((p) => edit({ id: p.id, number: p.number, name: p.name, position: p.position, captain: team.captainId === p.id }));
+  const ctrl = new MatchController(match, { save() {}, saveInfo() {} });
+  const png = 'data:image/png;base64,AAAA';
+  assert.ok(ctrl.signRoster('home', png));
+  // rename a player: the roster changed, so the signature goes
+  assert.ok(ctrl.updateRoster('home', entries(match.home, (e) => (e.number === 2 ? { ...e, name: 'Zed' } : e))));
+  assert.equal(match.home.players[1].name, 'Zed');
+  assert.equal(match.state.rosterSignatures.home, null);
+  // saved again with no change: nothing to sign again
+  ctrl.signRoster('home', png);
+  assert.ok(ctrl.updateRoster('home', entries(match.home)));
+  assert.equal(match.state.rosterSignatures.home, png);
+  // checks still apply
+  assert.equal(ctrl.updateRoster('home', entries(match.home).slice(0, 3)), false);
+  // the first whistle: no more changes
+  match.record('toss', { winner: 'home', choice: 'serve', other: 'left', serving: 'home', left: 'home' });
+  match.record('lineup', { lineups: { home: match.home.defaultLineup(), away: match.away.defaultLineup() }, gameCaptains: {} });
+  match.record('startSet');
+  assert.equal(ctrl.updateRoster('home', entries(match.home)), false);
+  assert.throws(() => match.replaceRoster('home', match.home.players, match.home.captainId), /rosters can no longer be changed/);
+});
