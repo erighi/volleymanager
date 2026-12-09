@@ -489,6 +489,9 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
 .table td:first-child { text-align: left; }
 .table tr.is-leader td { font-weight: 700; }
 
+/* ---- substitution: the bench as a column beside the pie ---- */
+.bench-column { width: 5rem; flex: 0 0 5rem; max-height: 60dvh; overflow-y: auto; }
+
 /* ---- modal ---- */
 .modal-backdrop {
   position: fixed;

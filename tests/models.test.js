@@ -941,6 +941,10 @@ test('a set can be ended early: forfeit, safety or another reason, with the matc
   assert.deepEqual(set.score, { home: 5, away: 3 });
   assert.deepEqual(set.early, { reason: 'forfeit', note: 'Home left the court' });
   assert.ok(match.state.log.some((e) => e.type === 'setEndedEarly' && /Forfeit: Home left the court/.test(e.text)));
+  // an early end is also a remark, with its time, the score and the reason
+  const [remark] = match.state.remarks(1);
+  assert.match(remark.text, /^Ended early at \d\d:\d\d, score Home 5–3 Away \(Forfeit: Home left the court\)\. Set awarded to Away\.$/);
+  assert.equal(remark.set, 1);
   assert.equal(match.state.winner, null);
 
   // reasons: one of the three, and "other" needs words; a set that is not live cannot be ended

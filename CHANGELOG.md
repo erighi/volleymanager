@@ -2,6 +2,14 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.92.0
+
+- When a set (or the match, with "End the match too") ends early, a remark is added by itself, with the time, the score and the reason: "Ended early at 14:05, score North 5–3 South (Forfeit: Left the court). Set awarded to North." It shows in that set's recap, in the match recap and in the REMARKS box of the scoresheet (with its set number), like any other remark. When the match ends too, the remark says who won it.
+
+## 0.91.0
+
+- Substitutions: the popup that opens when a sub is requested now shows the team's pie, with the player going off highlighted, and the players who can come on as a vertical column beside it, instead of a horizontal grid of buttons under the title. Same for the scorer and the coach.
+
 ## 0.90.0
 
 - Scorer: the signatures after the match (both captains, the 1st and 2nd referee, the scorer) are now in the end-of-match recap popup, not on the match page. Confirming the end of the match keeps the popup open and turns it into the signing step; each saved signature shows the scoresheet box it went into, and the popup shows how many have signed. The "Match recap" button reopens it for anyone who has not signed yet. The coach's recap has no signatures: the scorer's report is the official one, the coach's side is for team stats. Roster signatures stay where they were (before the match).
