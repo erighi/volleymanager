@@ -3,6 +3,9 @@ import { JsonStore } from './core/Storage.js';
 import { Settings } from './core/Settings.js';
 import { Repository } from './core/Repository.js';
 import { Router } from './core/Router.js';
+import { Integrity } from './core/Integrity.js';
+import { GoogleDrive } from './core/GoogleDrive.js';
+import { ScheduleSync } from './models/ScheduleSync.js';
 import { DataVersion } from './core/DataVersion.js';
 import { Updater } from './core/Updater.js';
 import { UpdateNotice } from './components/UpdateNotice.js';
@@ -25,6 +28,9 @@ import { ScorerHomeView } from './views/ScorerHomeView.js';
 import { ScorerView } from './views/ScorerView.js';
 import { SpectatorHomeView } from './views/SpectatorHomeView.js';
 import { SpectatorMatchView } from './views/SpectatorMatchView.js';
+import { CourtChooseView } from './views/CourtChooseView.js';
+import { CourtQrView } from './views/CourtQrView.js';
+import { CourtView } from './views/CourtView.js';
 import { ScoreSheetView } from './views/ScoreSheetView.js';
 import { SettingsView } from './views/SettingsView.js';
 import { TeamFormView } from './views/TeamFormView.js';
@@ -69,6 +75,9 @@ export class App {
     const store = new JsonStore();
     const players = new PlayerLibrary({ store });
     this.ctx = {
+      store,
+      drive: new GoogleDrive({ store }),
+      integrity: new Integrity({ store }),
       players,
       matches: new MatchLibrary({ store, roles: ROLES.map((r) => r.id) }),
       tournaments: new Repository({ store, key: 'vk.tournaments', Model: Tournament }),
@@ -78,6 +87,7 @@ export class App {
       updater: new Updater(),
       dataVersion: new DataVersion(store),
     };
+    this.ctx.schedule = new ScheduleSync({ store, drive: this.ctx.drive, integrity: this.ctx.integrity, roles: ROLES.filter((r) => !r.follows).map((r) => r.id), notify: [this.ctx.matches, this.ctx.tournaments] });
     this.ctx.dataVersion.check();
     this.ctx.updater.on('change', () => this.#renderNotice());
     this.ctx.rulesets.seedTemplates();
@@ -97,6 +107,7 @@ export class App {
   /** '/' asks who you are; every other route lives under /<role>/. */
   #registerRoutes() {
     this.router.add('/', RoleSelectView);
+    this.router.add('/court/:data', CourtChooseView); // a court's QR code lands here
     this.router
       .add(SPECTATOR.path(), SpectatorHomeView, { role: SPECTATOR })
       .add(SPECTATOR.path('tournament', ':id'), TournamentView, { role: SPECTATOR })
@@ -108,11 +119,13 @@ export class App {
         .add(role.path('new-match'), NewMatchView, { role })
         .add(role.path('new-tournament'), NewTournamentView, { role })
         .add(role.path('tournament', ':id'), TournamentView, { role })
+        .add(role.path('tournament', ':id', 'qr'), CourtQrView, { role })
         .add(role.path('match', ':id'), views.match, { role })
         .add(role.path('settings'), SettingsView, { role })
         .add(role.path('settings', 'ruleset', 'new'), RulesetFormView, { role }) // before :id
         .add(role.path('settings', 'ruleset', ':id'), RulesetFormView, { role });
 
+      this.router.add(role.path('court', ':data'), CourtView, { role }); // the court's match list, as scorer or as coach
       if (role.scoresheet) this.router.add(role.path('match', ':id', 'scoresheet'), ScoreSheetView, { role });
 
       // The player and team libraries belong to the roles that manage teams.

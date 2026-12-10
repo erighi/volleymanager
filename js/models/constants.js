@@ -72,3 +72,13 @@ export const SIDE_SWITCH_POINTS = 8;
 
 /** Who signs the scoresheet after the match, in the order of its boxes. */
 export const MATCH_SIGNERS = { captainHome: 'Home captain', captainAway: 'Away captain', referee1: '1st Referee', referee2: '2nd Referee', scorer: 'Scorer' };
+
+/** Disciplinary sanctions, recorded as remarks. */
+export const SANCTIONS = { yellow: 'Yellow card', red: 'Red card', yellowRed: 'Yellow and red card' };
+
+/**
+ * The 5 player rule (an option of custom rules): a team that is a player short plays with a "ghost" in position 6.
+ * The ghost is a lineup entry (not a player); it rotates like anyone, and when it reaches position 1 the team
+ * loses the serve (no point for the other team).
+ */
+export const GHOST_ID = 'ghost';

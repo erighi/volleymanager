@@ -4,6 +4,9 @@ import { View } from '../core/View.js';
 import { Segmented } from '../components/Segmented.js';
 import { describeUpdate } from '../components/UpdateNotice.js';
 import { attempt } from './formKit.js';
+import { Integrity, STATUS } from '../core/Integrity.js';
+import { Backup } from '../models/Backup.js';
+import { Modal } from '../ui/Modal.js';
 import { Toast } from '../ui/Toast.js';
 
 /** Preferences and rulesets. Identical for both roles; links stay inside the role. */
@@ -32,7 +35,205 @@ export class SettingsView extends View {
       ),
       this.#appearance(),
       this.#rulesets(),
+      Backup.supports(this.role.id) ? this.#backup() : null,
       this.#about(),
+    );
+  }
+
+  /** Backup and recovery: this role's data as a JSON file, and the way back in. */
+  #backup() {
+    const { store } = this.ctx;
+    const role = this.role.id;
+    const matches = this.ctx.matches.infos();
+    const pick = h(
+      'select',
+      { class: 'input', 'aria-label': 'Match to export' },
+      matches.map((m) => h('option', { value: m.id }, `${m.home.name} vs ${m.away.name}`)),
+    );
+    const own = role === 'coach' ? 'your scouting records, players and teams' : 'the official match records';
+    return h(
+      'section',
+      { class: 'card flex col gap-3', 'aria-label': 'Backup and recovery' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'Backup and recovery'),
+      h('p', { class: 'text-sm' }, `The ${this.role.label} backup holds ${own}, plus the matches, tournaments and rulesets they belong to. Scores and stats are rebuilt by replaying the saved events when you import it.`),
+      h('button', { class: 'btn btn-primary btn-sm', onClick: () => this.#download(Backup.create(store, role)) }, 'Export all data'),
+      matches.length
+        ? h('div', { class: 'flex gap-2' }, h('div', { class: 'grow' }, pick), h('button', { class: 'btn btn-sm', onClick: () => this.#download(Backup.create(store, role, { matchId: pick.value })) }, 'Export match'))
+        : null,
+      h('label', { class: 'btn btn-sm self-center' }, 'Import a backup', h('input', { type: 'file', accept: 'application/json,.json', class: 'file-hidden', 'aria-label': 'Backup file', onChange: (e) => this.#import(e.target) })),
+      h('span', { class: 'text-xs text-muted' }, 'Importing adds to this device. Matches with the same id are replaced by the file; nothing else is removed.'),
+      this.#protection(),
+      this.#drive(),
+    );
+  }
+
+  /** File protection: every saved file carries a checksum; a passphrase adds a signature only this club can make. */
+  #protection() {
+    const { integrity } = this.ctx;
+    const input = h('input', { class: 'input', type: 'password', 'aria-label': 'Passphrase', autocomplete: 'new-password', placeholder: integrity.hasPassphrase ? '•••••••• (set)' : 'At least 8 characters' });
+    return h(
+      'div',
+      { class: 'flex col gap-2', 'aria-label': 'File protection' },
+      h('h3', { class: 'text-sm bold' }, 'File protection'),
+      h('span', { class: 'text-xs text-muted' }, integrity.hasPassphrase
+        ? 'On: files are signed with your passphrase. Files that were edited outside the app, unsigned, or signed with another passphrase are refused.'
+        : 'Files carry a checksum, so edits made outside the app are noticed. Set a passphrase to also sign them, so nobody without it can change a file and fix the checksum.'),
+      h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Passphrase (the same on every device; it cannot be recovered)'), input),
+      h(
+        'div',
+        { class: 'flex gap-2' },
+        h('button', { class: 'btn btn-sm grow', onClick: () => {
+          try {
+            integrity.setPassphrase(input.value);
+            Toast.show('Passphrase saved. New files are signed.');
+            this.refresh();
+          } catch (error) {
+            Toast.error(error.message);
+          }
+        } }, integrity.hasPassphrase ? 'Change passphrase' : 'Set passphrase'),
+        integrity.hasPassphrase ? h('button', { class: 'btn btn-ghost btn-sm', onClick: () => { integrity.clearPassphrase(); this.refresh(); } }, 'Remove') : null,
+      ),
+    );
+  }
+
+  /** Google Drive: back up into one dedicated folder and restore from it. Needs a connection and a Google client id. */
+  #drive() {
+    const { drive, store } = this.ctx;
+    const role = this.role.id;
+    const clientId = h('input', { class: 'input', type: 'text', 'aria-label': 'Google client id', placeholder: '123-abc.apps.googleusercontent.com', value: drive.clientId, autocomplete: 'off' });
+    const folder = h('input', { class: 'input', type: 'text', 'aria-label': 'Drive folder name', value: drive.folderName });
+    const run = async (button, work) => {
+      button.disabled = true;
+      try {
+        drive.configure({ clientId: clientId.value, folderName: folder.value });
+        await work();
+      } catch (error) {
+        Toast.error(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    };
+    const backUp = h('button', { class: 'btn btn-primary btn-sm grow', onClick: () => run(backUp, async () => {
+      const backup = await this.ctx.integrity.seal(Backup.create(store, role));
+      const file = await drive.upload(Backup.fileName(backup), backup);
+      Toast.show(`Saved ${file.name} in the Drive folder "${drive.folderName}"`);
+    }) }, 'Back up to Drive');
+    const restore = h('button', { class: 'btn btn-sm grow', onClick: () => run(restore, async () => {
+      const files = (await drive.list()).filter((f) => f.name.startsWith(`volley-keeper-${role}`));
+      if (!files.length) {
+        Toast.show(`No ${this.role.label} backups in "${drive.folderName}" yet.`);
+        return;
+      }
+      Modal.open('Restore from Drive', (close) =>
+        h(
+          'div',
+          { class: 'flex col gap-2' },
+          files.map((f) =>
+            h('button', { class: 'btn btn-sm', onClick: async () => {
+              try {
+                const json = await drive.read(f.id);
+                close();
+                this.#confirmImport(json);
+              } catch (error) {
+                Toast.error(error.message);
+              }
+            } }, `${f.name} · ${new Date(f.createdTime).toLocaleString()}`),
+          ),
+        ),
+      );
+    }) }, 'Restore from Drive');
+    const syncSchedule = h('button', { class: 'btn btn-sm', onClick: () => run(syncSchedule, async () => {
+      const { pulled, pushed, rejected } = await this.ctx.schedule.sync();
+      const count = (o) => o.tournaments + o.matches;
+      if (rejected.length) Toast.error(`${rejected.length} file${rejected.length === 1 ? ' was' : 's were'} skipped: changed outside the app, unsigned, or signed with another passphrase.`);
+      else Toast.show(count(pulled) || count(pushed) ? `Schedule synced: ${count(pulled)} received, ${count(pushed)} sent` : 'Schedule already up to date');
+      this.refresh();
+    }) }, 'Sync schedule with Drive');
+    return h(
+      'div',
+      { class: 'flex col gap-2', 'aria-label': 'Google Drive' },
+      h('h3', { class: 'text-sm bold' }, 'Google Drive'),
+      h('span', { class: 'text-xs text-muted' }, 'Saves into one folder that this app creates; it cannot see anything else in your Drive. Needs a connection and a Google OAuth client id (Google Cloud Console, type "Web application", with this site as an authorised origin).'),
+      h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Google client id'), clientId),
+      h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Folder name'), folder),
+      h('div', { class: 'flex gap-2' }, backUp, restore),
+      h('h3', { class: 'text-sm bold pt-2' }, 'Schedule on all devices'),
+      h('span', { class: 'text-xs text-muted' }, 'Shares tournaments (teams, fixtures, dates, courts) and matches not yet started through the Drive folder, so every device sees the same plan. Scores stay on the device that scored them: use the backup for those. The later change wins; deleting is not synced.'),
+      syncSchedule,
+      h('span', { class: 'text-xs text-muted', 'aria-label': 'Last sync' }, this.ctx.schedule.lastSync ? `Last synced ${new Date(this.ctx.schedule.lastSync).toLocaleString()}` : 'Not synced yet'),
+      drive.hasFolder
+        ? h('button', { class: 'btn btn-ghost btn-sm self-center', onClick: () => { drive.disconnect(); this.refresh(); } }, 'Disconnect')
+        : null,
+    );
+  }
+
+  async #download(backup) {
+    backup = await this.ctx.integrity.seal(backup); // checksum, and signature when a passphrase is set
+    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
+    const link = h('a', { href: url, download: Backup.fileName(backup) });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    Toast.show(`Saved ${Backup.fileName(backup)}`);
+  }
+
+  async #import(input) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    let json = null;
+    try {
+      json = JSON.parse(await file.text());
+    } catch {
+      Toast.error('That file is not valid JSON.');
+      return;
+    }
+    this.#confirmImport(json);
+  }
+
+  /** Check a parsed backup and ask before merging it into this device. */
+  async #confirmImport(json) {
+    const { store, integrity } = this.ctx;
+    const status = await integrity.verify(json);
+    const verdict = integrity.verdict(status);
+    if (verdict === 'refuse') {
+      Toast.error(`Not imported. ${Integrity.describe(status)}`);
+      return;
+    }
+    const report = Backup.inspect(store, json, this.role.id);
+    if (!report.ok) {
+      Toast.error(report.error);
+      return;
+    }
+    const { counts } = report;
+    const lines = [`${counts.matches} match${counts.matches === 1 ? '' : 'es'} (${counts.events} recorded events)`, ...['tournaments', 'players', 'teams', 'rulesets'].filter((k) => counts[k]).map((k) => `${counts[k]} ${k}`)];
+    Modal.open('Import this backup?', (close) =>
+      h(
+        'div',
+        { class: 'flex col gap-3' },
+        verdict === 'warn' ? h('p', { class: 'text-sm bold text-danger', role: 'alert' }, `${Integrity.describe(status)} Check it is the file you expect.`) : h('p', { class: 'text-sm text-muted' }, status === STATUS.VERIFIED ? '✓ Checked: the file is intact.' : ''),
+        h('p', { class: 'text-sm text-muted' }, `Made ${new Date(report.exportedAt).toLocaleString()}`),
+        h('ul', { class: 'text-sm' }, lines.map((l) => h('li', {}, l))),
+        report.replaces ? h('p', { class: 'text-sm bold' }, `${report.replaces} match${report.replaces === 1 ? '' : 'es'} already on this device will be replaced by the file's version.`) : null,
+        h(
+          'button',
+          {
+            class: 'btn btn-primary',
+            onClick: () => {
+              try {
+                Backup.restore(store, json, this.role.id);
+              } catch (error) {
+                Toast.error(error.message);
+                return;
+              }
+              close();
+              window.location.reload(); // the libraries cache their rows: start clean on the restored data
+            },
+          },
+          verdict === 'warn' ? 'Import anyway' : 'Import',
+        ),
+      ),
     );
   }
 

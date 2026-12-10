@@ -23,7 +23,8 @@ function integer(value, label, { min = 0, max = Infinity } = {}) {
  *   timeLimitMin    match clock limit in minutes (clock starts at the first whistle)
  *   timeoutsPerSet  per team per set. null = unlimited
  *   subsPerSet      per team per set. null = unlimited
- *   fivePlayerRule, mvp   switches stored for later; they change no behaviour yet
+ *   fivePlayerRule  a team may play with five players and a ghost in position 6 (see GHOST_ID)
+ *   mvp             switch stored for later; it changes no behaviour yet
  */
 export class MatchConfig {
   constructor({

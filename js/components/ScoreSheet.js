@@ -1,7 +1,8 @@
 import { Component } from '../core/Component.js';
 import { cx, h } from '../core/dom.js';
 import { clockTime } from '../core/time.js';
-import { EARLY_REASONS, SIDES } from '../models/constants.js';
+import { EARLY_REASONS, GHOST_ID, SIDES, otherSide } from '../models/constants.js';
+import { withGhost } from '../models/rotation.js';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
@@ -295,25 +296,54 @@ export class ScoreSheet extends Component {
     const result = new Map(Array.from({ length: 6 }, (_, i) => [i, new Map()]));
     if (!set.firstServer) return result; // not played yet
     const offset = set.firstServer === side ? 0 : 1;
-    let started = 0;
+    // Who is in each position, as the starting position (box row) they began in; -1 is the ghost (5 player rule).
+    // Followed through every rotation, so that a player leaving in the middle of the set keeps the right boxes.
+    let order = set.startLineups[side].map((id, i) => (id === GHOST_ID ? -1 : i));
+    const startOf = new Map(set.startLineups[side].map((id, i) => [id, i])); // player -> starting position (a substitute takes over the box)
+    const served = Array(6).fill(0);
+    if (offset) {
+      result.get(0).set(0, { crossed: true });
+      served[0] = 1;
+    }
     const begin = () => {
-      const turn = started + offset;
-      started += 1;
-      const box = Math.floor(turn / 6);
+      const who = order[0];
+      if (who < 0) return null; // the ghost cannot serve: its turn is lost, no box
+      const box = served[who];
+      served[who] += 1;
       if (box > 5) return null;
       const entry = { score: null };
-      result.get(turn % 6).set(box, entry);
+      result.get(who).set(box, entry);
       return entry;
     };
-    if (offset) result.get(0).set(0, { crossed: true });
+    const gains = () => {
+      order = [...order.slice(1), order[0]]; // rotation: position 2 to 1, 1 to 6
+      return begin();
+    };
     let serving = set.firstServer;
     let open = serving === side ? begin() : null;
     for (const e of entries) {
+      if (e.type === 'sub' || e.type === 'fivePlayers') {
+        const event = this.match.events.find((x) => x.id === e.id);
+        if (e.type === 'sub') {
+          if (e.side === side && startOf.has(event?.outId)) startOf.set(event.inId, startOf.get(event.outId));
+        } else if (e.side === side && startOf.has(event?.outId)) {
+          // the leaver goes, the ghost takes position 6 and the players shuffle clockwise (see withGhost)
+          const gone = startOf.get(event.outId);
+          order = withGhost(order, gone, -1);
+        }
+        continue;
+      }
+      if (e.type === 'ghostServe') {
+        // the ghost is in position 1: that team's turn is over without a score, and the other team rotates and serves
+        serving = otherSide(e.side);
+        open = serving === side ? gains() : null;
+        continue;
+      }
       if (e.type !== 'point' || e.side === serving) continue;
       // the receiving team won the rally: the serving team's turn is over and the other team starts one
       if (serving === side && open) open.score = this.#scoreFor(side, e)[0];
       serving = e.side;
-      open = serving === side ? begin() : null;
+      open = serving === side ? gains() : null;
     }
     // the set was won on the court: the serving team's last turn ends with its final score
     if (set.winner && !set.early && serving === side && open) open.score = set.score[side];

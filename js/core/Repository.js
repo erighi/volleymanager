@@ -27,6 +27,7 @@ export class Repository extends EventEmitter {
   }
 
   save(entity) {
+    entity.touch?.();
     const rows = this.#rows();
     const json = entity.toJSON();
     const index = rows.findIndex((r) => r.id === json.id);

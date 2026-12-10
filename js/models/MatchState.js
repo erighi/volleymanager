@@ -2,7 +2,9 @@ import {
   CREDITED_REASONS,
   EARLY_REASONS,
   FORMATIONS,
+  GHOST_ID,
   GRADES,
+  SANCTIONS,
   MATCH_SIGNERS,
   REASONS,
   SIDES,
@@ -12,7 +14,7 @@ import {
 } from './constants.js';
 import { clockTime } from '../core/time.js';
 import { DomainError } from './errors.js';
-import { rotate } from './rotation.js';
+import { rotate, withGhost } from './rotation.js';
 
 const zero = () => ({ home: 0, away: 0 });
 const emptyStat = () => ({ points: 0, attack: 0, ace: 0, block: 0, errors: 0 });
@@ -45,6 +47,8 @@ export class MatchState {
     this.reasonTotals = { home: {}, away: {} }; // by the team that won the point
     this.scouting = [];
     this.plans = { home: [], away: [] };
+    /** Players who left the match for good (injured, say) under the 5 player rule, per side. */
+    this.out = { home: new Set(), away: new Set() };
     /** The toss waiting for its set to start (null once used), and every toss so far. */
     this.toss = null;
     this.tosses = [];
@@ -190,7 +194,7 @@ export class MatchState {
 
   benchOf(side) {
     const onCourt = new Set(this.current.lineups[side]);
-    return this.match.team(side).players.filter((p) => !onCourt.has(p.id));
+    return this.match.team(side).players.filter((p) => !onCourt.has(p.id) && !this.out[side].has(p.id));
   }
 
   /** Numbers for the recap of one set, worked out from the point log. */
@@ -313,12 +317,16 @@ export class MatchState {
         return this.#timeout(event);
       case 'sub':
         return this.#sub(event);
+      case 'fivePlayers':
+        return this.#fivePlayers(event);
       case 'formation':
         return this.#formation(event);
       case 'note':
         return this.#note(event);
       case 'remark':
         return this.#remark(event);
+      case 'sanction':
+        return this.#sanction(event);
       case 'scout':
         return this.#scout(event);
       case 'planSub':
@@ -511,6 +519,7 @@ export class MatchState {
       set.serving = side;
       set.lineups[side] = rotate(set.lineups[side]);
       set.rotations[side] += 1;
+      this.#ghostServes(set, event);
     }
     this.reasonTotals[side][reason] = (this.reasonTotals[side][reason] ?? 0) + 1;
     if (player) {
@@ -535,6 +544,54 @@ export class MatchState {
       set.swapped = true;
       this.#log({ ...event, type: 'swap' }, `Teams change sides. ${this.#name(this.leftSide)} now on the left`, set);
     }
+  }
+
+  /**
+   * 5 player rule: a team whose ghost has just rotated into position 1 cannot serve. It loses the serve
+   * without a point for the other team, which rotates and serves (and may find its own ghost there).
+   */
+  #ghostServes(set, event) {
+    for (let guard = 0; guard < 12 && set.lineups[set.serving][0] === GHOST_ID; guard += 1) {
+      const lost = set.serving;
+      const gains = otherSide(lost);
+      set.serving = gains;
+      set.lineups[gains] = rotate(set.lineups[gains]);
+      set.rotations[gains] += 1;
+      this.#log({ ...event, type: 'ghostServe', side: lost }, `${this.#name(lost)}: the ghost is in position 1, serve lost (no point). ${this.#name(gains)} serve`, set);
+    }
+  }
+
+  /**
+   * 5 player rule: a player leaves for good (injury, say) and the team plays on with five. The ghost takes
+   * position 6 and the players shuffle one position clockwise to make room (see `withGhost`).
+   * `reason` is free text; `gameCaptain` is needed when the captain on court is the one who leaves.
+   */
+  #fivePlayers(event) {
+    const set = this.#liveSet();
+    const { side, outId, reason = '' } = event;
+    this.#assertSide(side);
+    if (!this.config.fivePlayerRule) throw new DomainError('The 5 player rule is not part of the rules of this match');
+    const team = this.match.team(side);
+    const lineup = set.lineups[side];
+    if (lineup.includes(GHOST_ID)) throw new DomainError(`${team.name} already play with five players: a team cannot go below five`);
+    if (!lineup.includes(outId) || !team.player(outId)) throw new DomainError('That player is not on court');
+    const leaving = team.player(outId);
+    const next = withGhost(lineup, outId);
+    let newCaptain;
+    if (this.captainOnCourt(side) === outId) {
+      if (event.gameCaptain === undefined) throw new DomainError(`${leaving.label} is the captain on court: appoint another captain`);
+      this.#assertCaptain(side, next, event.gameCaptain);
+      newCaptain = event.gameCaptain;
+    }
+    set.lineups[side] = next;
+    if (newCaptain !== undefined) set.gameCaptains[side] = newCaptain;
+    this.out[side].add(outId);
+    delete set.replacing[side][outId];
+    this.plans[side] = this.plans[side].filter((p) => p.outId !== outId && p.inId !== outId);
+    const text = `${this.#name(side)}: ${leaving.label} leaves${reason ? ` (${String(reason).trim()})` : ''}. Five players: the ghost takes position 6`;
+    this.#log(event, text, set);
+    const at = event.t ? clockTime(event.t) : '';
+    this.log.push({ id: `${event.id}-remark`, type: 'remark', t: event.t ?? null, set: set.number, side, text: `${at ? `${at}, ` : ''}score ${set.score.home}–${set.score.away}: ${text}.`, score: `${set.score.home}–${set.score.away}` });
   }
 
   /** The coach or captain signs the roster they handed in. The latest signature of a team is the one kept. */
@@ -606,7 +663,8 @@ export class MatchState {
     const lineup = set.lineups[side];
     const index = lineup.indexOf(outId);
     if (index < 0) throw new DomainError('That player is not on court');
-    if (!team.player(inId) || lineup.includes(inId)) {
+    if (outId === GHOST_ID) throw new DomainError('No one can replace the ghost: the team plays with five players');
+    if (!team.player(inId) || inId === GHOST_ID || lineup.includes(inId) || this.out[side].has(inId)) {
       throw new DomainError('Choose a player from the bench');
     }
     for (const id of [outId, inId]) {
@@ -678,6 +736,34 @@ export class MatchState {
     if (!text) throw new DomainError('Write the remark first');
     if (text.length > 500) throw new DomainError('A remark can have at most 500 characters');
     this.#log({ ...event, text, side: null }, text, this.current);
+  }
+
+  /**
+   * A yellow card, a red card, or both, to a player or to the coach of a team. It is kept as a remark with
+   * the time, the set, the score, who it was for and why.
+   */
+  #sanction(event) {
+    const { kind, side, playerId = null } = event;
+    const reason = String(event.reason ?? '').trim();
+    if (!(kind in SANCTIONS)) throw new DomainError('Choose the card');
+    this.#assertSide(side);
+    const player = playerId ? this.match.team(side).player(playerId) : null;
+    if (playerId && !player) throw new DomainError('That player is not on that team');
+    if (!reason) throw new DomainError('Say why the card is given');
+    if (reason.length > 300) throw new DomainError('The reason can have at most 300 characters');
+    const set = this.current;
+    const at = clockTime(event.t ?? null);
+    const who = player ? `${this.#name(side)} ${player.label} (player)` : `${this.#name(side)} coach`;
+    const score = set ? `score ${this.#name('home')} ${set.score.home}–${set.score.away} ${this.#name('away')}` : 'before the match';
+    this.log.push({
+      id: event.id,
+      type: 'remark',
+      t: event.t ?? null,
+      set: set?.number ?? 0,
+      side,
+      text: `${SANCTIONS[kind]}: ${who}. ${reason}. ${[at ? `At ${at}` : '', set ? `set ${set.number}` : '', score].filter(Boolean).join(', ')}.`,
+      score: set ? `${set.score.home}–${set.score.away}` : '',
+    });
   }
 
   /** The remarks made so far, oldest first; of one set when `setNumber` is given. */
@@ -912,6 +998,13 @@ export class MatchState {
       new Set(lineup).size === 6 &&
       lineup.every((id) => team.player(id));
     if (!valid) throw new DomainError(`${team.name} needs six different players on court`);
+    if (lineup.includes(GHOST_ID)) {
+      // five players: the ghost starts in position 6, and only where the rules allow it
+      if (!this.config.fivePlayerRule) throw new DomainError('The 5 player rule is not part of the rules of this match');
+      if (lineup[5] !== GHOST_ID) throw new DomainError(`${team.name}: with five players the ghost takes position 6`);
+    }
+    const gone = lineup.find((id) => this.out[side].has(id));
+    if (gone) throw new DomainError(`${team.player(gone).label} has left the match and cannot play`);
   }
 
   #name(side) {

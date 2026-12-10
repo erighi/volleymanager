@@ -24,10 +24,12 @@ export const targetText = (config, setNumber) => {
  * `sides` is the left-to-right order of the teams; each team keeps its own colour.
  */
 export class Scoreboard extends Component {
-  constructor(match, sides = ['home', 'away']) {
+  constructor(match, sides = ['home', 'away'], { underTeam = null, history = true } = {}) {
     super();
     this.match = match;
     this.sides = sides;
+    this.showHistory = history; // finished sets' scores under the score (the scorer's screen leaves them out to keep everything on one screen)
+    this.underTeam = underTeam; // (side) => a node shown under a team's timeout pips (the scorer's Timeout button), or null
   }
 
   #team(side) {
@@ -47,6 +49,7 @@ export class Scoreboard extends Component {
         h('span', { class: cx('serve-dot', set.serving !== side && 'is-off'), title: 'Serving' }),
         pips(match.config.timeoutsPerSet, set.timeouts[side]),
       ),
+      this.underTeam?.(side) ?? null,
     );
   }
 
@@ -90,7 +93,7 @@ export class Scoreboard extends Component {
         ),
         this.#team(right),
       ),
-      state.sets.some((set) => set.winner) ? this.#history() : null,
+      this.showHistory && state.sets.some((set) => set.winner) ? this.#history() : null,
     );
   }
 

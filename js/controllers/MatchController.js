@@ -103,6 +103,11 @@ export class MatchController extends EventEmitter {
     return this.#commit(() => this.match.record('removePoints', { side, count, reason, ...(note ? { note } : {}) }));
   }
 
+  /** 5 player rule: `outId` leaves for good, the team plays on with five and a ghost in position 6. */
+  fivePlayers({ side, outId, reason = '', gameCaptain = undefined }) {
+    return this.#commit(() => this.match.record('fivePlayers', { side, outId, ...(reason ? { reason } : {}), ...(gameCaptain !== undefined ? { gameCaptain } : {}) }));
+  }
+
   /** Close the match between sets (the side with more sets wins). */
   endMatch() {
     return this.#commit(() => this.match.record('endMatch'));
@@ -116,6 +121,11 @@ export class MatchController extends EventEmitter {
   /** A remark about the match, kept in the recaps and on the scoresheet. */
   remark(text) {
     return this.#commit(() => this.match.record('remark', { text }));
+  }
+
+  /** A yellow card, red card or both, for a player (`playerId`) or the coach (no `playerId`) of `side`, with the reason. */
+  sanction({ kind, side, playerId = null, reason }) {
+    return this.#commit(() => this.match.record('sanction', { kind, side, reason, ...(playerId ? { playerId } : {}) }));
   }
 
   /** `about` optionally ties the note to one player: { side, playerId }. */

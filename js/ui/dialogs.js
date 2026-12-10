@@ -6,7 +6,8 @@ import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
 import { Court } from '../components/Court.js';
 import { pie } from '../components/Pie.js';
 import { Selection } from '../core/Selection.js';
-import { COURT_LAYOUT, EARLY_REASONS, FORMATIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
+import { COURT_LAYOUT, EARLY_REASONS, FORMATIONS, GHOST_ID, SANCTIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
+import { withGhost } from '../models/rotation.js';
 import { Team } from '../models/Team.js';
 import { DomainError } from '../models/errors.js';
 import { Modal } from './Modal.js';
@@ -29,7 +30,7 @@ export function substituteWithCaptain(controller, side, outId, inId, { planId = 
     return false;
   }
   const team = match.team(side);
-  const options = state.current.lineups[side].map((id) => (id === outId ? inId : id)).filter((id) => team.player(id)?.position !== 'L');
+  const options = state.current.lineups[side].map((id) => (id === outId ? inId : id)).filter((id) => team.player(id)?.position !== 'L' && id !== GHOST_ID);
   Modal.open(`${team.name}: captain on court`, (close) =>
     h(
       'div',
@@ -288,7 +289,13 @@ export class LineupDialog {
     const updateConfirm = () => {
       if (confirmButton) confirmButton.disabled = SIDES.some(needsCaptain);
     };
-    const startingFor = (side) => (previous ? previous.startLineups[side] : match.team(side).defaultLineup());
+    // a player who left the match (5 player rule) cannot start again: the team starts the next set with five and the ghost
+    const startingFor = (side) => {
+      if (!previous) return match.team(side).defaultLineup();
+      let lineup = previous.startLineups[side];
+      for (const id of lineup) if (state.out[side].has(id)) lineup = withGhost(lineup, id);
+      return lineup;
+    };
     const firstServer = state.toss?.serving ?? (previous ? otherSide(previous.firstServer) : null);
 
     const formations = { ...state.formation };
@@ -330,6 +337,37 @@ export class LineupDialog {
       const bench = h('div', { class: 'grid cols-4 gap-2', 'aria-label': `${team.name} bench` });
       const hint = h('p', { class: 'text-xs text-muted' });
       const captainBox = h('div', { class: 'flex col gap-1', 'aria-label': `${team.name} captain on court` });
+      // 5 player rule: the team starts the set with five players and the ghost in position 6
+      const fiveBox = h('div', { class: 'flex col gap-1', 'aria-label': `${team.name} five players` });
+      const hasGhost = () => lineup.includes(GHOST_ID);
+      const drawFive = () => {
+        if (!match.config.fivePlayerRule) return;
+        const forced = state.out[side].size > 0; // someone has left the match: five it is
+        fiveBox.replaceChildren(
+          h(
+            'label',
+            { class: 'flex items-center gap-2 text-sm' },
+            h('input', {
+              type: 'checkbox',
+              'aria-label': `${team.name} plays with five players`,
+              checked: hasGhost(),
+              disabled: forced,
+              onChange: (e) => {
+                picked = null;
+                if (e.target.checked) lineup[5] = GHOST_ID;
+                else {
+                  const used = new Set(lineup);
+                  const replacement = team.players.find((p) => p.position !== 'L' && !used.has(p.id) && !state.out[side].has(p.id));
+                  if (replacement) lineup[5] = replacement.id;
+                  else e.target.checked = true; // nobody left to play in position 6
+                }
+                draw();
+              },
+            }),
+            h('span', {}, hasGhost() ? 'Five players: the ghost takes position 6 (it rotates; when it reaches position 1 the serve is lost, no point)' : 'Play with five players (5 player rule)'),
+          ),
+        );
+      };
       // A team must always have a captain on court: its captain in the lineup, or another player appointed.
       const drawCaptain = () => {
         if (captainIn(side)) {
@@ -343,7 +381,7 @@ export class LineupDialog {
               'div',
               { class: 'flex wrap gap-2' },
               lineup
-                .filter((id) => team.player(id).position !== 'L')
+                .filter((id) => team.player(id).position !== 'L' && id !== GHOST_ID)
                 .map((id) =>
                   h(
                     'button',
@@ -376,6 +414,9 @@ export class LineupDialog {
               const isCaptain = captainId === player.id;
               const selected = picked === index;
               const isServer = position === 1 && side === firstServer;
+              if (player.isGhost) {
+                return { position, interactive: false, className: cx('is-ghost'), attrs: { 'aria-label': `${team.name} position ${position}: ghost` }, number: h('span', { class: 'text-lg bold' }, 'Ghost'), sub: [h('span', { class: 'text-xs text-muted' }, 'no player')], extras: [] };
+              }
               return {
                 position,
                 interactive: true,
@@ -400,7 +441,7 @@ export class LineupDialog {
           ),
         );
         const inLineup = new Set(lineup);
-        const available = team.players.filter((p) => p.position !== 'L' && !inLineup.has(p.id)); // a libero never starts a set
+        const available = team.players.filter((p) => p.position !== 'L' && !inLineup.has(p.id) && !state.out[side].has(p.id)); // a libero never starts a set; someone who left the match cannot play
         bench.replaceChildren(
           ...available.map((p) =>
             h(
@@ -427,6 +468,7 @@ export class LineupDialog {
         );
         bench.hidden = !available.length;
         hint.textContent = picked === null ? 'Tap a position, then a bench player to put there, or another position to swap.' : `Position ${picked + 1} selected: tap a bench player or another position.`;
+        drawFive();
         drawCaptain();
       };
       redraw[side] = draw;
@@ -437,6 +479,7 @@ export class LineupDialog {
         { class: `side-${side} border rounded p-3 flex col gap-3` },
         h('legend', { class: 'text-sm bold text-side px-2' }, team.name),
         withFormation ? formationBlock(side, team) : null,
+        fiveBox,
         court,
         captainBox,
         h('span', { class: 'text-xs text-muted upper bold' }, 'Bench'),
@@ -650,6 +693,76 @@ export class RemovePointsDialog {
   }
 }
 
+/** 5 player rule: a player leaves for good, the team plays on with five and the ghost takes position 6. */
+export class FivePlayersDialog {
+  static open(controller) {
+    const { match, state } = controller;
+    const set = state.current;
+    if (!set || !state.isLive || !match.config.fivePlayerRule) return null;
+    const candidates = SIDES.filter((side) => !set.lineups[side].includes(GHOST_ID));
+    if (!candidates.length) {
+      Toast.show('Both teams already play with five players.');
+      return null;
+    }
+    const form = { side: candidates[0], outId: null, reason: '', gameCaptain: null };
+    const body = h('div', { class: 'flex col gap-3' });
+    const submit = h('button', { class: 'btn btn-danger btn-lg', type: 'submit' }, 'Continue with five players');
+    const draw = () => {
+      const team = match.team(form.side);
+      const lineup = set.lineups[form.side];
+      const after = form.outId ? withGhost(lineup, form.outId) : null;
+      const captainLeaves = form.outId && state.captainOnCourt(form.side) === form.outId;
+      if (!captainLeaves) form.gameCaptain = null;
+      else if (!after.includes(form.gameCaptain)) form.gameCaptain = null;
+      const show = (ids, interactive) =>
+        pie(
+          COURT_LAYOUT.map((position) => {
+            const player = team.player(ids[position - 1]);
+            if (player.isGhost) return { position, interactive: false, className: cx('is-ghost'), number: h('span', { class: 'text-lg bold' }, 'Ghost'), sub: [], extras: [] };
+            const picked = interactive && form.outId === player.id;
+            return {
+              position,
+              interactive,
+              className: cx(picked && 'is-selected'),
+              attrs: interactive ? { 'aria-pressed': picked ? 'true' : 'false', 'aria-label': `Leaves: ${player.label}, position ${position}` } : {},
+              onClick: () => ((form.outId = player.id), draw()),
+              number: h('span', { class: 'text-xl bold tabular' }, String(player.number)),
+              sub: [player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null],
+              extras: [],
+            };
+          }),
+        );
+      body.replaceChildren(
+        h('p', { class: 'text-sm text-muted' }, 'The player who leaves cannot return to the match. The ghost takes position 6 and the players shuffle one position clockwise (the way the team rotates) to make room. The ghost rotates; when it reaches position 1 the team loses the serve and no point is awarded.'),
+        candidates.length > 1
+          ? h('div', { class: 'flex gap-2', 'aria-label': 'Team' }, candidates.map((side) => h('button', { type: 'button', class: cx('btn btn-sm grow', form.side === side && 'btn-primary'), 'aria-pressed': form.side === side ? 'true' : 'false', onClick: () => ((form.side = side), (form.outId = null), draw()) }, match.team(side).name)))
+          : h('p', { class: 'text-sm bold' }, match.team(form.side).name),
+        h('p', { class: 'text-sm bold' }, 'Tap the player who leaves'),
+        h('div', { class: `side-${form.side}` }, show(lineup, true)),
+        after ? h('div', { class: `side-${form.side} flex col gap-1`, 'aria-label': 'After the change' }, h('p', { class: 'text-sm bold' }, 'After the change'), show(after, false)) : null,
+        captainLeaves
+          ? h(
+              'div',
+              { class: 'flex col gap-1', 'aria-label': 'Appoint the captain on court' },
+              h('p', { class: 'text-sm bold' }, 'The captain on court leaves: who is the captain now?'),
+              h('div', { class: 'flex wrap gap-2' }, after.filter((id) => id !== GHOST_ID && team.player(id).position !== 'L').map((id) => h('button', { type: 'button', class: cx('btn btn-sm', form.gameCaptain === id && 'btn-primary'), 'aria-pressed': form.gameCaptain === id ? 'true' : 'false', 'aria-label': `Captain ${team.player(id).label}`, onClick: () => ((form.gameCaptain = id), draw()) }, `#${team.player(id).number}`))),
+            )
+          : null,
+        h('label', { class: 'flex col gap-1 text-sm' }, 'Reason (optional)', h('input', { class: 'input', type: 'text', 'aria-label': 'Reason', placeholder: 'Injury', value: form.reason, onInput: (e) => (form.reason = e.target.value) })),
+      );
+      submit.disabled = !form.outId || (captainLeaves && !form.gameCaptain);
+    };
+    draw();
+    return Modal.open('Player leaves: five players', (close) =>
+      h('form', { class: 'flex col gap-3', onSubmit: (event) => {
+          event.preventDefault();
+          const ok = controller.fivePlayers({ side: form.side, outId: form.outId, reason: form.reason.trim(), ...(form.gameCaptain ? { gameCaptain: form.gameCaptain } : {}) });
+          if (ok) close();
+        } }, body, submit),
+    );
+  }
+}
+
 /** After a signature is saved: the scoresheet column it went into, with that box pointed out. */
 export class SignedDialog {
   static open(match, { highlight, where }) {
@@ -715,8 +828,101 @@ export function remarksBlock(match, { controller = null, setNumber = null } = {}
 /** The Remarks button of the scorer and the coach: write a remark about the match. */
 export class RemarkDialog {
   static open(controller) {
-    return Modal.open('Remarks', (close) =>
-      h('div', { class: 'flex col gap-3' }, remarksBlock(controller.match, { controller }), h('button', { class: 'btn btn-primary', type: 'button', onClick: close }, 'Done')),
+    return Modal.open('Remarks', (close) => {
+      const box = h('div', { class: 'flex col gap-3' });
+      const draw = () => box.replaceChildren(sanctionForm(controller, draw), remarksBlock(controller.match, { controller }), h('button', { class: 'btn btn-primary', type: 'button', onClick: close }, 'Done'));
+      draw();
+      return box;
+    });
+  }
+}
+
+/**
+ * Default remarks for a yellow card, a red card, or both: pick the card, the team, a player or the coach, and
+ * the reason. The time, the set and the score are added by themselves.
+ */
+function sanctionForm(controller, onDone) {
+  const { match } = controller;
+  const form = { kind: null, side: null, playerId: '' };
+  const holder = h('div', { class: 'flex col gap-2', 'aria-label': 'Sanction' });
+  const reason = h('input', { class: 'input', type: 'text', maxlength: 300, placeholder: 'Reason', 'aria-label': 'Sanction reason' });
+  const submit = h('button', { class: 'btn btn-danger', type: 'button', disabled: true }, 'Record card');
+  const chips = (label, options, current, pick, aria) =>
+    h(
+      'div',
+      { class: 'flex col gap-1', 'aria-label': aria },
+      h('span', { class: 'text-sm bold' }, label),
+      h('div', { class: 'flex wrap gap-2' }, options.map(([value, text]) =>
+        h('button', { type: 'button', class: cx('btn btn-sm', current === value && 'btn-primary'), 'aria-pressed': current === value ? 'true' : 'false', onClick: () => pick(value) }, text),
+      )),
+    );
+  const sync = () => {
+    submit.disabled = !(form.kind && form.side && reason.value.trim());
+    submit.textContent = form.kind ? `Record ${SANCTIONS[form.kind].toLowerCase()}` : 'Record card';
+  };
+  const draw = () => {
+    const team = form.side ? match.team(form.side) : null;
+    holder.replaceChildren(
+      ...[
+      chips('Card', Object.entries(SANCTIONS), form.kind, (v) => ((form.kind = v), draw()), 'Card'),
+      chips('Team', SIDES.map((side) => [side, match.team(side).name]), form.side, (v) => ((form.side = v), (form.playerId = ''), draw()), 'Sanction team'),
+      team
+        ? h(
+            'select',
+            { class: 'select', 'aria-label': 'Sanctioned person', onChange: (e) => (form.playerId = e.target.value) },
+            h('option', { value: '' }, 'The coach'),
+            team.players.map((p) => h('option', { value: p.id, selected: p.id === form.playerId }, `Player ${p.label}`)),
+          )
+        : null,
+      reason,
+      submit,
+      ].filter(Boolean),
+    );
+    sync();
+  };
+  reason.addEventListener('input', sync);
+  submit.addEventListener('click', () => {
+    if (!controller.sanction({ kind: form.kind, side: form.side, playerId: form.playerId || null, reason: reason.value })) return;
+    onDone();
+  });
+  draw();
+  return h('div', { class: 'flex col gap-2 pb-1 border-b' }, h('h3', { class: 'text-sm upper text-muted bold' }, 'Yellow / red card'), holder);
+}
+
+/**
+ * The scorer's popup when a team asks for a timeout: who asked and how many timeouts that team has left after this
+ * one. The timeout is recorded (and the countdown starts) only when the scorer confirms it.
+ */
+export class TimeoutRequestDialog {
+  static open(controller, side, onConfirmed) {
+    const { match, state } = controller;
+    const set = state.current;
+    if (!set || !state.isLive) return null;
+    const limit = match.config.timeoutsPerSet;
+    const used = set.timeouts[side];
+    const left = limit === null ? null : limit - used - 1; // after this request
+    return Modal.open('Timeout requested', (close) =>
+      h(
+        'div',
+        { class: `side-${side} flex col items-center gap-3 text-center`, 'aria-label': 'Timeout request' },
+        h('span', { class: 'text-xs upper text-muted' }, 'Timeout requested by'),
+        h('span', { class: 'text-xl bold text-side' }, match.team(side).name),
+        h('span', { class: 'text-sm' }, left === null ? 'Timeouts left after this one: unlimited' : `Timeouts left after this one: ${left} of ${limit}`),
+        h(
+          'button',
+          {
+            class: 'btn btn-primary btn-lg w-full',
+            type: 'button',
+            onClick: () => {
+              if (!controller.timeout(side)) return;
+              close();
+              onConfirmed?.(side);
+            },
+          },
+          'Confirm timeout',
+        ),
+        h('button', { class: 'btn w-full', type: 'button', onClick: close }, 'Cancel'),
+      ),
     );
   }
 }
@@ -1260,7 +1466,7 @@ export class PlayerPickDialog {
   static open(controller, side, title, onPick) {
     const { match, state } = controller;
     const team = match.team(side);
-    const onCourt = state.current.lineups[side].map((id) => team.player(id));
+    const onCourt = state.current.lineups[side].map((id) => team.player(id)).filter((p) => !p.isGhost);
     return Modal.open(title, (close) =>
       h(
         'div',

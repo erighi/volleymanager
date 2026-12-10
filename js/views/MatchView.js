@@ -5,9 +5,10 @@ import { View } from '../core/View.js';
 import { Court } from '../components/Court.js';
 import { EventLog } from '../components/EventLog.js';
 import { Breadcrumbs } from '../components/Breadcrumbs.js';
+import { GHOST_ID } from '../models/constants.js';
 import { Scoreboard } from '../components/Scoreboard.js';
 import { Tabs } from '../components/Tabs.js';
-import { EndSetEarlyDialog, RemarkDialog, RemovePointsDialog, LineupDialog, MatchDetailsDialog, MatchRecapDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
+import { EndSetEarlyDialog, FivePlayersDialog, RemarkDialog, RemovePointsDialog, LineupDialog, MatchDetailsDialog, MatchRecapDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
 import { SIDES } from '../models/constants.js';
 import { Toast } from '../ui/Toast.js';
 
@@ -236,8 +237,15 @@ export class MatchView extends View {
       this.courtsUnderScore ? h('button', { class: 'btn btn-sm', onClick: () => MatchDetailsDialog.open(this.controller) }, 'Match details') : null,
       h('button', { class: 'btn btn-sm', onClick: () => RemarkDialog.open(this.controller) }, 'Remarks'),
       live ? h('button', { class: 'btn btn-sm', onClick: () => RemovePointsDialog.open(this.controller) }, 'Remove points') : null,
+      live && this.match.config.fivePlayerRule && this.#someoneHasSix() ? h('button', { class: 'btn btn-sm', onClick: () => FivePlayersDialog.open(this.controller) }, '5 players') : null,
       live ? h('button', { class: 'btn btn-danger btn-sm', onClick: () => EndSetEarlyDialog.open(this.controller) }, 'End set early') : null,
     );
+  }
+
+  /** 5 player rule: the button is for teams that still have six on court. */
+  #someoneHasSix() {
+    const set = this.match.state.current;
+    return Boolean(set) && ['home', 'away'].some((side) => !set.lineups[side].includes(GHOST_ID));
   }
 
   /** A section to sign the rosters in. Only the scorer has one. */
@@ -379,6 +387,11 @@ export class MatchView extends View {
     );
   }
 
+  /** A team asks for a timeout. By default it is recorded at once; the scorer confirms it in a popup first. */
+  requestTimeout(side) {
+    if (this.controller.timeout(side)) this.onTimeout(side);
+  }
+
   /** Called after a timeout was recorded for `side`. Subclasses can react (the scorer starts the countdown). */
   onTimeout() {}
 
@@ -392,9 +405,7 @@ export class MatchView extends View {
       {
         class: cx('btn', extraClass),
         disabled: !state.isLive || (left !== null && left <= 0),
-        onClick: () => {
-          if (this.controller.timeout(side)) this.onTimeout(side);
-        },
+        onClick: () => this.requestTimeout(side),
       },
       `Timeout (${left ?? '∞'})`,
     );

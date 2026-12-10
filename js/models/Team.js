@@ -1,7 +1,10 @@
 import { uid } from '../core/uid.js';
-import { LINEUP_PATTERNS, MAX_LIBEROS, MAX_PLAYERS, MAX_ROSTER, POSITIONS } from './constants.js';
+import { GHOST_ID, LINEUP_PATTERNS, MAX_LIBEROS, MAX_PLAYERS, MAX_ROSTER, POSITIONS } from './constants.js';
 import { DomainError } from './errors.js';
 import { Player } from './Player.js';
+
+/** The ghost of the 5 player rule, shaped like a Player so that a lineup can be read the usual way. */
+export const GHOST = Object.freeze({ id: GHOST_ID, number: '–', name: 'Ghost', position: null, label: 'Ghost', isGhost: true });
 
 export class Team {
   constructor({ id = uid(), name = 'Team', players = [], sourceId = null, captainId = null }) {
@@ -17,6 +20,7 @@ export class Team {
   }
 
   player(id) {
+    if (id === GHOST_ID) return GHOST; // the 5 player rule's ghost stands in a lineup like a player
     return this.players.find((p) => p.id === id) ?? null;
   }
 

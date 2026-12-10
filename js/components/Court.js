@@ -23,6 +23,10 @@ export class Court extends Component {
 
     const slots = COURT_LAYOUT.map((position) => {
       const player = team.player(lineup[position - 1]);
+      if (player.isGhost) {
+        // 5 player rule: nobody stands here, but the ghost rotates like a player
+        return { position, interactive: false, className: cx('is-ghost'), attrs: { 'aria-label': `Ghost, position ${position}` }, number: h('span', { class: 'text-lg bold' }, 'Ghost'), sub: [], extras: [] };
+      }
       const badgeText = this.badge?.(player) ?? null;
       const selected = this.selection?.is(side, player.id);
 

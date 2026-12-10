@@ -1,8 +1,9 @@
 import { h } from '../core/dom.js';
+import { Scoreboard } from '../components/Scoreboard.js';
 import { SignaturePad } from '../components/SignaturePad.js';
 import { MatchRosterEditor } from '../components/MatchRosterEditor.js';
 import { openMatchRosterDialog } from '../ui/MatchRosterDialog.js';
-import { SignedDialog, SubstitutionDialog } from '../ui/dialogs.js';
+import { SignedDialog, SubstitutionDialog, TimeoutRequestDialog } from '../ui/dialogs.js';
 import { TimeoutTimer } from '../ui/TimeoutTimer.js';
 import { MatchView } from './MatchView.js';
 
@@ -38,6 +39,16 @@ export class ScorerView extends MatchView {
   /** Tap a player on court to substitute them: the same gesture as the coach's. */
   onCourtSelect() {
     return (side, playerId) => SubstitutionDialog.open(this.controller, side, playerId);
+  }
+
+  /** The timeout buttons sit in the scoreboard, under each team's timeout pips, well away from the +1 buttons. */
+  scoreboard() {
+    return new Scoreboard(this.match, this.sidesOnScreen(), { underTeam: (side) => this.timeoutButton(side, 'btn-sm'), history: false }).render();
+  }
+
+  /** The scorer acknowledges the request: only then is the timeout recorded and the countdown started. */
+  requestTimeout(side) {
+    TimeoutRequestDialog.open(this.controller, side, (confirmed) => this.onTimeout(confirmed));
   }
 
   /** A timeout starts a 30 second countdown that flashes for its last 5 seconds. */
@@ -141,7 +152,6 @@ export class ScorerView extends MatchView {
               },
               `+1 ${this.match.team(side).name}`,
             ),
-            this.timeoutButton(side, 'btn-sm'),
           ),
         ),
       ),

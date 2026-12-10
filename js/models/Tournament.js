@@ -20,6 +20,7 @@ export class Tournament {
     organizer = '',
     organizerLogo = '',
     createdAt = Date.now(),
+    updatedAt = createdAt,
   }) {
     this.id = id;
     this.name = String(name).trim() || 'Tournament';
@@ -31,6 +32,12 @@ export class Tournament {
     this.organizerLogo = organizerLogo ? String(organizerLogo) : '';
     this.format = format; // 'round-robin' (generated) or 'custom' (chosen matches)
     this.createdAt = createdAt;
+    this.updatedAt = updatedAt; // last change to the plan (stamped on save); decides which copy wins when syncing with Drive
+  }
+
+  /** Called by the repository on every save. */
+  touch() {
+    this.updatedAt = Date.now();
   }
 
   /**
@@ -111,6 +118,11 @@ export class Tournament {
     });
     this.format = 'custom';
     this.fixtures = fixtures;
+  }
+
+  /** The courts that have matches, in order of first use. */
+  courts() {
+    return [...new Set(this.fixtures.map((f) => f.court).filter(Boolean))];
   }
 
   /** Fixtures grouped as [[roundNumber, fixtures[]], ...]. */
@@ -196,6 +208,7 @@ export class Tournament {
       organizer: this.organizer,
       organizerLogo: this.organizerLogo,
       createdAt: this.createdAt,
+      updatedAt: this.updatedAt,
     };
   }
 
