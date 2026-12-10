@@ -242,7 +242,15 @@ a.card:active { filter: brightness(1.15); }
   gap: var(--s-3);
   align-items: start;
 }
+/* Court QR codes: the code sits on its own white patch, big enough to scan from a table */
+.qr-image { width: min(100%, 22rem); height: auto; border-radius: 0.5rem; }
+.qr-court { font-size: 2.5rem; font-weight: 800; line-height: 1; }
+.qr-matches { text-align: left; padding-left: 1.25rem; align-self: stretch; }
+
 @media print {
+  .qr-page { break-after: page; break-inside: avoid; box-shadow: none; border: 0; }
+  .qr-page .qr-image { width: 16cm; }
+  .qr-court { font-size: 4rem; }
   @page { size: A3 landscape; margin: 8mm; }
   :root { color-scheme: light; }
   body { background: #fff; color: #000; }
@@ -372,6 +380,11 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
   border: 2px solid currentColor;
   border-radius: 50%;
   line-height: 1;
+}
+.slot.is-ghost {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--side) 6%, var(--c-raised)) 0 6px, color-mix(in srgb, var(--side) 14%, var(--c-raised)) 6px 12px);
+  color: var(--c-muted);
+  opacity: 0.85;
 }
 .slot.is-subbing {
   background: color-mix(in srgb, var(--side) 46%, var(--c-raised));
@@ -589,3 +602,5 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
 @media (prefers-reduced-motion: reduce) {
   .slide-from-right, .slide-from-left { animation: none; }
 }
+
+.file-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }

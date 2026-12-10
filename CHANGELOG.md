@@ -2,6 +2,68 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.103.1
+
+- 5 player rule: when a player leaves in the middle of a set, the players shuffle one position clockwise (the way a team rotates) to leave position 6 for the ghost, not anti-clockwise as in 0.103.0.
+
+## 0.103.0
+
+- 5 player rule (an option of custom rules, e.g. for SADVA): a team that is a player short plays on with five. A ghost takes position 6 (3 players in front, 2 at the back), rotates like a player, and when it reaches position 1 the team loses the serve and no point goes to the other team (the other team rotates and serves).
+- Lineup: "Play with five players" per team (when the rules allow it): the ghost starts in position 6. A team with a player who left starts the next sets with five.
+- During a set: "5 players" (scorer and coach) records the player who leaves for good (with a reason). The ghost takes position 6 and the players shuffle one position to make room (clockwise, see 0.103.1); a preview shows the result, and a new captain is appointed if the captain on court leaves. The leaver cannot return or be substituted back; an automatic remark records time, score and reason.
+- Pie and lineup show a hatched "Ghost" slot that cannot be tapped; the scoresheet shows the ghost in its lineup box and leaves its serve turn without a box.
+- Ruleset form: the 5 player rule switch now has its behaviour described.
+
+## 0.102.0
+
+- Scorer: the score box no longer lists the finished sets, so the courts and buttons stay on one screen. Set scores remain in the Log, the set and match recaps and the scoresheet. Coach and spectator views unchanged.
+
+## 0.101.0
+
+- Court QR codes work for coaches too. The code now opens a page that asks "Scorer" or "Coach", then the court's match list for that role (coach: "Scout" starts or opens the match for scouting). The QR link is `#/court/<data>`; older `#/scorer/court/<data>` links still work.
+
+## 0.100.0
+
+- File integrity (`js/core/Integrity.js`): every exported backup and every Drive schedule file carries a SHA-256 checksum of its content, so edits made outside the app are noticed.
+- Optional passphrase (Settings, File protection): files are also signed with HMAC-SHA-256 (key from the passphrase, PBKDF2). Once a passphrase is set, the device refuses files that are edited, unsigned (a fixed-up checksum is not enough) or signed with another passphrase. The passphrase stays on the device; it is never in a file or in the code.
+- Without a passphrase, an edited or older file can still be imported after a warning ("Import anyway"). Schedule sync skips files that fail the check and says how many; a tampered or unsigned file is replaced by a device holding the real plan, but a file signed with another passphrase is never overwritten.
+
+## 0.99.0
+
+- Google Drive as the shared schedule: "Sync schedule with Drive" (Settings) pulls then pushes tournaments (teams, fixtures, dates, courts) and matches not yet started, one small file each in the Drive folder, so every device sees the same plan.
+- The later change wins, item by item (`updatedAt` on tournaments and match info). A device keeps the matches it started for fixtures; started matches are never overwritten. Scores and events are not synced (use the backup). Deleting is not synced.
+- `ScheduleSync` model; `GoogleDrive.update()`.
+
+## 0.98.0
+
+- `GoogleDrive` class (`js/core/GoogleDrive.js`): sign in with Google Identity Services, find or create one dedicated folder, upload, list and read JSON files. Uses the `drive.file` scope, so the app only sees what it created. The token stays in memory; the client id and folder are remembered (`vk.drive`). Network and sign-in are injected, so it is unit tested offline.
+- Settings, Backup and recovery: Google client id and folder name, "Back up to Drive" and "Restore from Drive" (pick a file, then the usual import summary).
+
+## 0.97.0
+
+- Backup and recovery (Settings, scorer and coach): export a role's data as a JSON file, export a single match, and import a file back in.
+- Scorer file: official match records plus the shared match info, tournaments and rulesets. Coach file: scouting records, tournaments, rulesets and the player and team libraries. A file only imports into the role that made it.
+- Only events are stored; importing replays them, so scores and stats are rebuilt. Files are checked first (format, version, every match replayed) and refused whole if damaged. Importing merges: matches with the same id are replaced, nothing else is removed.
+
+## 0.96.0
+
+- Tournament matches have a Court ("Edit date and court"); the court is copied to the match details when it starts.
+- "Court QR codes" on the tournament page: one printable page per court with a QR code, the court number and its matches.
+- Scanning a court's QR code opens "Court N" on the scorer's phone: the list of that court's matches with a Start button each (Score once started). The list travels inside the link, so no server is needed; teams start with a numbered default roster that the scorer edits at the toss.
+- Built-in offline QR code generator (`js/core/QrCode.js`).
+
+## 0.95.0
+
+- Scorer: the Timeout buttons moved into the scoreboard, small, under each team's timeout counter, away from the +1 buttons (no more accidental timeouts on small screens). The confirmation popup is unchanged. Coach view unchanged.
+
+## 0.94.0
+
+- Scorer: asking for a timeout now opens a recap popup first: who asked and how many timeouts that team has left after this one ("Timeouts left after this one: 1 of 2"). The timeout is recorded, and the 30 second countdown starts, only when the scorer taps "Confirm timeout"; "Cancel" records nothing. The coach's Timeout button is unchanged.
+
+## 0.93.0
+
+- Remarks: ready-made remarks for a yellow card, a red card, or a yellow and red card. In the Remarks dialog pick the card, the team, a player or the coach, and the reason; the time, the set and the score are added by themselves: "Red card: South #4 (player). Insulting the referee. At 14:05, set 1, score North 5–3 South." It is kept like any remark: in the set and match recaps and in the REMARKS box of the scoresheet. Same for the scorer and the coach.
+
 ## 0.92.0
 
 - When a set (or the match, with "End the match too") ends early, a remark is added by itself, with the time, the score and the reason: "Ended early at 14:05, score North 5–3 South (Forfeit: Left the court). Set awarded to North." It shows in that set's recap, in the match recap and in the REMARKS box of the scoresheet (with its set number), like any other remark. When the match ends too, the remark says who won it.

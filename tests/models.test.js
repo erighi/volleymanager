@@ -1072,3 +1072,18 @@ test('a roster can be changed until the match starts, then never; a changed rost
   assert.equal(ctrl.updateRoster('home', entries(match.home)), false);
   assert.throws(() => match.replaceRoster('home', match.home.players, match.home.captainId), /rosters can no longer be changed/);
 });
+
+test('cards are kept as remarks with the time, set, score, who and why', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 4);
+  points(match, 'away', 2);
+  const player = match.home.players[3];
+  match.record('sanction', { kind: 'yellow', side: 'home', playerId: player.id, reason: 'Delaying the game' });
+  match.record('sanction', { kind: 'yellowRed', side: 'away', reason: 'Protesting' });
+  const [first, second] = match.state.remarks(1);
+  assert.match(first.text, new RegExp(`^Yellow card: Home #4 \\(player\\)\\. Delaying the game\\. At \\d\\d:\\d\\d, set 1, score Home 4–2 Away\\.$`));
+  assert.match(second.text, /^Yellow and red card: Away coach\. Protesting\. At \d\d:\d\d, set 1, score Home 4–2 Away\.$/);
+  assert.throws(() => match.record('sanction', { kind: 'yellow', side: 'home', reason: '  ' }), /Say why/);
+  assert.throws(() => match.record('sanction', { kind: 'blue', side: 'home', reason: 'x' }), /Choose the card/);
+  assert.throws(() => match.record('sanction', { kind: 'red', side: 'home', playerId: match.away.players[0].id, reason: 'x' }), /not on that team/);
+});

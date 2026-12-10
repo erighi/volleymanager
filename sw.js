@@ -5,7 +5,7 @@
  * which is what makes browsers install a new shell. The new worker waits until the user
  * chooses to update (see js/core/Updater.js), so a match in progress is never reloaded.
  */
-const VERSION = '0.92.0';
+const VERSION = '0.103.1';
 const CACHE = `volley-keeper-${VERSION}`;
 
 const ASSETS = [
@@ -64,6 +64,16 @@ const ASSETS = [
   'js/components/MatchDetailsFields.js',
   'js/components/MatchRosterEditor.js',
   'js/components/MatchupEditor.js',
+  'js/components/QrImage.js',
+  'js/core/GoogleDrive.js',
+  'js/core/Integrity.js',
+  'js/core/QrCode.js',
+  'js/models/Backup.js',
+  'js/models/ScheduleSync.js',
+  'js/models/CourtPlan.js',
+  'js/views/CourtChooseView.js',
+  'js/views/CourtView.js',
+  'js/views/CourtQrView.js',
   'js/components/MiniCourt.js',
   'js/components/Breadcrumbs.js',
   'js/components/PlannedSubs.js',
