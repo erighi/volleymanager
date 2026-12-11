@@ -29,7 +29,7 @@ export class SettingsView extends View {
       h(
         'header',
         { class: 'flex items-center gap-2' },
-        h('a', { class: 'btn btn-ghost btn-sm', href: this.role.href(), 'aria-label': 'Back' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-back', href: this.role.href(), 'aria-label': 'Back' }, '←'),
         h('h1', { class: 'bold grow' }, 'Settings'),
         h('span', { class: 'chip chip-role' }, `${this.role.icon} ${this.role.label}`),
       ),

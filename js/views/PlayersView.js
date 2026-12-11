@@ -51,7 +51,7 @@ export class PlayersView extends View {
       h(
         'header',
         { class: 'flex items-center gap-2' },
-        h('a', { class: 'btn btn-ghost btn-sm', href: this.role.href(), 'aria-label': 'Back' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-back', href: this.role.href(), 'aria-label': 'Back' }, '←'),
         h('h1', { class: 'bold grow' }, 'Players'),
         h('a', { class: 'btn btn-ghost btn-sm', href: this.role.href('teams') }, 'Teams'),
       ),

@@ -773,9 +773,20 @@ export class MatchState {
       t: event.t ?? null,
       set: set?.number ?? 0,
       side,
+      short: `${SANCTIONS[kind]} for ${this.#name(side)} ${player ? `player ${player.label}` : 'coach'}`,
       text: `${SANCTIONS[kind]} (${rule.term}, ${rule.sanction ? 'sanction' : 'no sanction'}): ${who}. ${reason}. Effect: ${rule.effect}${rule.sanction ? ' (noted only: nothing is changed in the score, serve or lineup)' : ''}. ${[at ? `At ${at}` : '', set ? `set ${set.number}` : '', score].filter(Boolean).join(', ')}.`,
       score: set ? `${set.score.home}–${set.score.away}` : '',
     });
+  }
+
+  /**
+   * What spectators follow besides the points: timeouts, substitutions, cards and remarks, oldest first,
+   * each with the set and the score when it happened. Of one set when `setNumber` is given.
+   */
+  incidents(setNumber = null) {
+    return this.log
+      .filter((e) => ['timeout', 'sub', 'remark'].includes(e.type) && e.set > 0 && (setNumber === null || e.set === setNumber))
+      .map((e) => ({ id: e.id, type: e.type, set: e.set, score: e.score, t: e.t, side: e.side, text: e.short ?? (e.type === 'remark' ? `Remark: ${e.text}` : e.text) }));
   }
 
   /** The remarks made so far, oldest first; of one set when `setNumber` is given. */

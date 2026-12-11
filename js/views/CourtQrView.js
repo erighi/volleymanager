@@ -29,7 +29,7 @@ export class CourtQrView extends View {
       h(
         'header',
         { class: `side-${role.id} no-print bg-surface border-b flex items-center gap-3 px-3 py-2` },
-        h('a', { class: 'btn btn-ghost btn-sm', href: role.href('tournament', t.id), 'aria-label': 'Back to the tournament' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-back', href: role.href('tournament', t.id), 'aria-label': 'Back to the tournament' }, '←'),
         h('span', { class: 'grow truncate bold text-sm' }, `Court QR codes · ${t.name}`),
         courts.length ? h('button', { class: 'btn btn-primary btn-sm', type: 'button', onClick: () => window.print() }, 'Print') : null,
       ),

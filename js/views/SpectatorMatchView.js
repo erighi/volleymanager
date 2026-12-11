@@ -1,4 +1,6 @@
 import { h } from '../core/dom.js';
+import { Incidents } from '../components/Incidents.js';
+import { SetsRecap } from '../components/SetsRecap.js';
 import { MatchView } from './MatchView.js';
 
 /**
@@ -15,6 +17,21 @@ export class SpectatorMatchView extends MatchView {
 
   courtSideLabel(side) {
     return side === this.match.state.leftSide ? 'Left court' : 'Right court';
+  }
+
+  tabs() {
+    return [
+      { id: 'court', label: 'Court' },
+      { id: 'events', label: 'Events' },
+      { id: 'sets', label: 'Sets' },
+      { id: 'log', label: 'Log' },
+    ];
+  }
+
+  panel(tab) {
+    if (tab === 'events') return new Incidents(this.match, { newestFirst: true }).render();
+    if (tab === 'sets') return new SetsRecap(this.match).render();
+    return null;
   }
 
   controls() {

@@ -52,7 +52,7 @@ export class TournamentView extends View {
       h(
         'header',
         { class: 'flex items-center gap-2' },
-        h('a', { class: 'btn btn-ghost btn-sm', href: this.role.href(), 'aria-label': 'Back' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-back', href: this.role.href(), 'aria-label': 'Back' }, '←'),
         h('h1', { class: 'bold truncate' }, t.name),
       ),
       this.#ruleset(t),

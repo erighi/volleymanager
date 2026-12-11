@@ -19,7 +19,7 @@ export const formShell = (title, form, backHref) =>
     h(
       'header',
       { class: 'flex items-center gap-2' },
-      h('a', { class: 'btn btn-ghost btn-sm', href: backHref, 'aria-label': 'Back' }, '←'),
+      h('a', { class: 'btn btn-ghost btn-back', href: backHref, 'aria-label': 'Back' }, '←'),
       h('h1', { class: 'bold' }, title),
     ),
     form,

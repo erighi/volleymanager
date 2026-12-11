@@ -37,7 +37,7 @@ export class CourtView extends View {
       h(
         'header',
         { class: 'flex items-center gap-2' },
-        h('a', { class: 'btn btn-ghost btn-sm', href: role.href(), 'aria-label': 'Back' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-back', href: role.href(), 'aria-label': 'Back' }, '←'),
         h('div', { class: 'flex col grow truncate' }, h('h1', { class: 'bold truncate' }, `Court ${plan.court}`), h('span', { class: 'text-sm text-muted truncate' }, [plan.name, plan.venue].filter(Boolean).join(' · '))),
       ),
       h('h2', { class: 'text-sm upper text-muted bold' }, `Matches on this court (${plan.matches.length})`),

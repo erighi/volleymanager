@@ -1,6 +1,8 @@
 import { h } from '../core/dom.js';
 import { FORMATIONS, LEVELS, SCOUTING_MODES, SIDES } from '../models/constants.js';
 import { ScoutingMode } from '../models/ScoutingMode.js';
+import { TacticsBoard } from '../models/TacticsBoard.js';
+import { TacticsBoardView } from '../components/TacticsBoardView.js';
 import { Toast } from '../ui/Toast.js';
 import { PlannedSubs } from '../components/PlannedSubs.js';
 import { PointsSummary } from '../components/PointsSummary.js';
@@ -37,6 +39,7 @@ export class CoachView extends MatchView {
       { id: 'court', label: 'Court' },
       { id: 'scout', label: 'Scouting' },
       { id: 'plan', label: 'Plan' },
+      { id: 'board', label: 'Board' },
       { id: 'log', label: 'Log' },
     ];
   }
@@ -104,6 +107,7 @@ export class CoachView extends MatchView {
       return h('div', { class: 'flex col gap-4' }, ...sides.map((side) => new PointsSummary(this.match, side).render()), new ScoutingTable(this.match, sides).render());
     }
     if (tab === 'plan') return this.#plan();
+    if (tab === 'board') return this.#tactics();
     return null;
   }
 
@@ -289,6 +293,16 @@ export class CoachView extends MatchView {
         badge: this.courtBadge(),
       }).render(),
     );
+  }
+
+  /** The whiteboard keeps its drawing between visits; it is only rebuilt when the match screen is. */
+  #tactics() {
+    const { match } = this;
+    const lineup = match.state.current?.lineups[match.mySide];
+    const team = match.team(match.mySide);
+    const numbers = lineup?.map((id) => team.player(id)?.number ?? '');
+    this.board ??= new TacticsBoard(match.id);
+    return new TacticsBoardView(this.board, { ourLineup: numbers ?? null }).render();
   }
 
   #plan() {

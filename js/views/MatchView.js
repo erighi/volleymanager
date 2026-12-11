@@ -193,7 +193,7 @@ export class MatchView extends View {
       h(
         'div',
         { class: 'flex items-center gap-3' },
-        h('a', { class: 'btn btn-ghost btn-sm', href: back, 'aria-label': 'Back' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-back', href: back, 'aria-label': 'Back' }, '←'),
         h('span', { class: 'grow truncate bold text-sm' }, this.match.title),
         h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
       ),
