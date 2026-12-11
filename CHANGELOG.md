@@ -2,6 +2,25 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.107.0
+
+- Coach: three scouting levels, chosen in a "Scouting" list on the coach screen (kept on the device). Basic: only how each point was won or lost. Serve flow: when we serve, the point buttons are greyed out and only the five serve buttons work; once the serve is recorded they disappear and the point buttons come back. Full: serve flow plus receive, set, attack and block ratings from the court (greyed out while a serve waits).
+- Our team's Ace is kept alongside Attack, Block and Their error; the opponent's buttons are unchanged.
+
+## 0.106.0
+
+- Coach: "Set" is now a fifth scouted skill (serve, receive, set, attack, block) with the same five levels. It appears in the player dialog, scouting table and set review. Older records are unaffected.
+
+## 0.105.0
+
+- Coach: every scouted action (serve, receive, attack, block) is rated on five levels instead of four grades: `--` Failure (a point for the opponent), `-` too easy a ball (for example an easy serve to the libero), `0` neutral, `+` a ball difficult for the opponent to play, `++` perfect (our point, or a perfect pass or set). Collection works as before: tap a player, then the skill and its level. The dialog lists what each level means.
+- Averages in the scouting tables and set reviews are on the new scale (-2 to +2, shown with a sign). Marks saved with the old grades (0 Error, 1 Poor, 2 Good, 3 Perfect) still load and count as -2, -1, +1 and +2.
+
+## 0.104.0
+
+- Cards in the Remarks dialog follow the official sanctions: Yellow card = Warning (no sanction, no point lost); Red card = Penalty (point and serve to the opponent); Red and yellow cards together = Expulsion (out for the rest of the set); Red and yellow cards apart = Disqualification (out for the rest of the match) (new).
+- The remark states the term, whether it is a sanction and the effect, with time, set, score, who and why. It is an annotation only: the score, the serve and the lineup are not changed. The form explains each card when chosen.
+
 ## 0.103.1
 
 - 5 player rule: when a player leaves in the middle of a set, the players shuffle one position clockwise (the way a team rotates) to leave position 6 for the ghost, not anti-clockwise as in 0.103.0.
