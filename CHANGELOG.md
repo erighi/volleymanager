@@ -2,6 +2,24 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.109.0
+
+- Spectator: new Events tab listing timeouts, substitutions, cards and remarks, newest first, each with the set, the score and the time, for example "Set 1 · 15–15 · Yellow card for Team A player #4". Private coach notes are not shown.
+- Spectator: new Sets tab, a recap of every finished set: score, winner, length, timeouts, substitutions, longest run, lead changes and what happened in that set.
+
+## 0.108.2
+
+- Breadcrumbs are larger (normal text size) and the › separators are bigger and bold.
+
+## 0.108.1
+
+- The back arrow in the top left of every screen is larger (3 rem tap target, bigger bold arrow) and has a background and border, so it is easy to see and hit.
+
+## 0.108.0
+
+- Coach: new Board tab, a whiteboard with a volleyball court. Tools: pen, arrow, our and their numbered player tokens, text, move (drag tokens and text), erase; four colours; undo, redo, clear. "Our lineup" places our six players at their positions, "Their six" the opponent. "Save image" downloads a PNG to show the team. The board is kept on the device with the match.
+- Player ratings from the court (receive, set, attack, block) are available only at the Full scouting level; Basic and Serve flow keep the player sheet to substitutions and plans.
+
 ## 0.107.0
 
 - Coach: three scouting levels, chosen in a "Scouting" list on the coach screen (kept on the device). Basic: only how each point was won or lost. Serve flow: when we serve, the point buttons are greyed out and only the five serve buttons work; once the serve is recorded they disappear and the point buttons come back. Full: serve flow plus receive, set, attack and block ratings from the court (greyed out while a serve waits).

@@ -1096,3 +1096,23 @@ test('cards are kept as remarks with the time, set, score, who and why', () => {
   assert.throws(() => match.record('sanction', { kind: 'blue', side: 'home', reason: 'x' }), /Choose the card/);
   assert.throws(() => match.record('sanction', { kind: 'red', side: 'home', playerId: match.away.players[0].id, reason: 'x' }), /not on that team/);
 });
+
+test('incidents list timeouts, substitutions and cards with set and score, for spectators', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 15);
+  points(match, 'away', 15);
+  match.record('timeout', { side: 'away' });
+  const player = match.home.players[3];
+  match.record('sanction', { kind: 'yellow', side: 'home', playerId: player.id, reason: 'Delaying' });
+  match.record('sanction', { kind: 'red', side: 'away', reason: 'Rude' });
+  match.record('remark', { text: 'Ball changed' });
+  match.record('note', { text: 'private coach note' });
+  const list = match.state.incidents();
+  assert.deepEqual(list.map((i) => i.type), ['timeout', 'remark', 'remark', 'remark']);
+  assert.equal(list[0].score, '15–15');
+  assert.equal(list[0].set, 1);
+  assert.equal(list[1].text, `Yellow card for Home player ${player.label}`);
+  assert.equal(list[2].text, 'Red card for Away coach');
+  assert.equal(list[3].text, 'Remark: Ball changed');
+  assert.equal(match.state.incidents(2).length, 0);
+});
