@@ -39,9 +39,9 @@ export class MatchController extends EventEmitter {
     );
   }
 
-  /** Coach: graded touch, 0 to 3. */
-  scout(side, playerId, skill, grade) {
-    return this.#commit(() => this.match.record('scout', { side, playerId, skill, grade }));
+  /** Coach: one touch at a level, -2 (failure) to +2 (perfect). */
+  scout(side, playerId, skill, level) {
+    return this.#commit(() => this.match.record('scout', { side, playerId, skill, level }));
   }
 
   planSub(side, outId, inId) {

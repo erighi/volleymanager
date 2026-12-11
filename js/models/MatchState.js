@@ -3,8 +3,10 @@ import {
   EARLY_REASONS,
   FORMATIONS,
   GHOST_ID,
-  GRADES,
+  LEGACY_GRADE_LEVEL,
+  LEVELS,
   SANCTIONS,
+  SANCTION_RULES,
   MATCH_SIGNERS,
   REASONS,
   SIDES,
@@ -275,7 +277,7 @@ export class MatchState {
     for (const mark of this.scouting) {
       if (mark.playerId !== playerId || (set !== null && mark.set !== set)) continue;
       totals[mark.skill].count += 1;
-      totals[mark.skill].sum += mark.grade;
+      totals[mark.skill].sum += mark.level;
     }
     return totals;
   }
@@ -290,14 +292,23 @@ export class MatchState {
     for (const mark of this.scouting) {
       if (mark.side !== side || (set !== null && mark.set !== set)) continue;
       totals[mark.skill].count += 1;
-      totals[mark.skill].sum += mark.grade;
+      totals[mark.skill].sum += mark.level;
     }
     return totals;
   }
 
   // ---- reducer ----------------------------------------------------------
 
+  /** True once the serve of the current rally has been scouted (the coach's serve-first flow). */
+  get serveScouted() {
+    return this.#serveScouted;
+  }
+
+  #serveScouted = false;
+
   apply(event) {
+    // A new rally starts after every point, removal of points or set start.
+    if (event.type === 'point' || event.type === 'removePoints' || event.type === 'startSet') this.#serveScouted = false;
     switch (event.type) {
       case 'toss':
         return this.#toss(event);
@@ -746,6 +757,7 @@ export class MatchState {
     const { kind, side, playerId = null } = event;
     const reason = String(event.reason ?? '').trim();
     if (!(kind in SANCTIONS)) throw new DomainError('Choose the card');
+    const rule = SANCTION_RULES[kind];
     this.#assertSide(side);
     const player = playerId ? this.match.team(side).player(playerId) : null;
     if (playerId && !player) throw new DomainError('That player is not on that team');
@@ -761,7 +773,7 @@ export class MatchState {
       t: event.t ?? null,
       set: set?.number ?? 0,
       side,
-      text: `${SANCTIONS[kind]}: ${who}. ${reason}. ${[at ? `At ${at}` : '', set ? `set ${set.number}` : '', score].filter(Boolean).join(', ')}.`,
+      text: `${SANCTIONS[kind]} (${rule.term}, ${rule.sanction ? 'sanction' : 'no sanction'}): ${who}. ${reason}. Effect: ${rule.effect}${rule.sanction ? ' (noted only: nothing is changed in the score, serve or lineup)' : ''}. ${[at ? `At ${at}` : '', set ? `set ${set.number}` : '', score].filter(Boolean).join(', ')}.`,
       score: set ? `${set.score.home}–${set.score.away}` : '',
     });
   }
@@ -771,19 +783,28 @@ export class MatchState {
     return this.log.filter((e) => e.type === 'remark' && (setNumber === null || e.set === setNumber));
   }
 
-  /** Coach scouting mark: one graded touch (0 to 3) by one player. Never changes the score. */
+  /**
+   * Coach scouting mark: one touch by one player at one of five levels (-2 to +2, see LEVELS). Never changes the score.
+   * Records from before the five levels carry `grade` 0 to 3, which is mapped onto the new scale.
+   */
   #scout(event) {
     const set = this.current;
     if (!set) throw new DomainError('Start a set first');
-    const { side, playerId, skill, grade } = event;
+    const { side, playerId, skill } = event;
     this.#assertSide(side);
     const player = this.match.team(side).player(playerId);
     if (!player) throw new DomainError('That player is not on this team');
     if (!(skill in SKILLS)) throw new DomainError(`Unknown skill "${skill}"`);
-    if (!Number.isInteger(grade) || grade < 0 || grade > 3) throw new DomainError('Grade must be 0 to 3');
-
-    this.scouting.push({ id: event.id, set: set.number, side, playerId, skill, grade });
-    this.#log(event, `${this.#name(side)}: ${SKILLS[skill]} ${grade} (${GRADES[grade]}) · ${player.label}`, set);
+    let level = event.level;
+    if (level === undefined && event.grade !== undefined) {
+      if (!Number.isInteger(event.grade) || event.grade < 0 || event.grade > 3) throw new DomainError('Grade must be 0 to 3');
+      level = LEGACY_GRADE_LEVEL[event.grade];
+    }
+    if (!Number.isInteger(level) || level < -2 || level > 2) throw new DomainError('The level must be -2, -1, 0, +1 or +2');
+    const info = LEVELS.find((l) => l.value === level);
+    this.scouting.push({ id: event.id, set: set.number, side, playerId, skill, level });
+    if (skill === 'serve' && side === set.serving) this.#serveScouted = true;
+    this.#log(event, `${this.#name(side)}: ${SKILLS[skill]} ${info.symbol} (${info.name}) · ${player.label}`, set);
   }
 
   /** Queue a substitution to make later with one tap. */

@@ -1,5 +1,7 @@
 import { h } from '../core/dom.js';
-import { FORMATIONS, SIDES } from '../models/constants.js';
+import { FORMATIONS, LEVELS, SCOUTING_MODES, SIDES } from '../models/constants.js';
+import { ScoutingMode } from '../models/ScoutingMode.js';
+import { Toast } from '../ui/Toast.js';
 import { PlannedSubs } from '../components/PlannedSubs.js';
 import { PointsSummary } from '../components/PointsSummary.js';
 import { RotationPlanner } from '../components/RotationPlanner.js';
@@ -20,6 +22,14 @@ export class CoachView extends MatchView {
   /** The coach gets the recap of the match too (with its remarks), though nothing is confirmed on this screen. */
   get showsEndRecap() {
     return true;
+  }
+
+  scouting = new ScoutingMode();
+
+  /** Our serve is waiting to be rated: nothing else can be recorded until it is. */
+  get serveWaiting() {
+    const { state } = this.match;
+    return this.scouting.scoutsServe && state.isLive && state.current.serving === this.match.mySide && !state.serveScouted;
   }
 
   tabs() {
@@ -99,7 +109,10 @@ export class CoachView extends MatchView {
 
   /** Tap an on-court player: grade a touch, substitute, or plan a swap. */
   onCourtSelect() {
-    return (side, playerId) => PlayerSheet.open(this.controller, side, playerId);
+    return (side, playerId) => {
+      const skills = this.scouting.scoutsRally ? ['receive', 'set', 'attack', 'block'] : [];
+      PlayerSheet.open(this.controller, side, playerId, { skills, waiting: this.serveWaiting });
+    };
   }
 
   courtBadge() {
@@ -143,14 +156,70 @@ export class CoachView extends MatchView {
     );
   }
 
+  /** How much to scout: a setting of this device. */
+  #modePicker() {
+    const current = this.scouting.id;
+    return h(
+      'label',
+      { class: 'flex items-center gap-2' },
+      h('span', { class: 'text-sm text-muted shrink-0' }, 'Scouting'),
+      h(
+        'select',
+        {
+          class: 'select grow',
+          'aria-label': 'Scouting level',
+          title: SCOUTING_MODES.find((m) => m.id === current).hint,
+          onChange: (event) => {
+            this.scouting.id = event.target.value;
+            this.refresh();
+          },
+        },
+        SCOUTING_MODES.map((m) => h('option', { value: m.id, selected: m.id === current }, m.name)),
+      ),
+    );
+  }
+
+  /** The five levels for the serve that is about to be played. It goes away once the serve is recorded. */
+  #serveRating() {
+    const { controller, match } = this;
+    const mine = match.mySide;
+    const server = match.team(mine).player(match.state.current.lineups[mine][0]);
+    return h(
+      'div',
+      { class: 'flex col gap-1', 'aria-label': 'Rate the serve' },
+      h('span', { class: 'text-xs text-muted' }, `Rate the serve first: ${server.label}`),
+      h(
+        'div',
+        { class: 'grid cols-5 gap-1' },
+        LEVELS.map((level) =>
+          h(
+            'button',
+            {
+              class: 'btn btn-side btn-sm tabular',
+              'aria-label': `Serve ${level.symbol} ${level.name}`,
+              title: level.meaning,
+              onClick: () => {
+                if (controller.scout(mine, server.id, 'serve', level.value)) Toast.show(`Serve ${level.symbol} · ${server.label}`);
+              },
+            },
+            level.symbol,
+          ),
+        ),
+      ),
+    );
+  }
+
   controls() {
     const { match, controller } = this;
     const { state, config } = match;
     const mine = match.mySide;
+    const waiting = this.serveWaiting;
 
     return h(
       'section',
       { class: 'flex col gap-3', 'aria-label': 'Coaching tools' },
+      this.#modePicker(),
+      waiting ? this.#serveRating() : null,
       h(
         'div',
         { class: 'grid cols-2 gap-3' },
@@ -160,7 +229,7 @@ export class CoachView extends MatchView {
             { class: `side-${side} flex col gap-2` },
             h(
               'button',
-              { class: 'btn btn-side btn-lg', disabled: !state.isLive, onClick: () => controller.score(side, 'other') },
+              { class: 'btn btn-side btn-lg', disabled: !state.isLive || waiting, onClick: () => controller.score(side, 'other') },
               `Rally: ${match.team(side).name}${side === mine ? ' (us)' : ''}`,
             ),
             h(
@@ -172,7 +241,7 @@ export class CoachView extends MatchView {
                   {
                     class: 'btn btn-sm',
                     // Only the serving team can ace.
-                    disabled: !state.isLive || (reason === 'ace' && state.current.serving !== side),
+                    disabled: !state.isLive || waiting || (reason === 'ace' && state.current.serving !== side),
                     onClick: () => this.#award(side, label, reason, ask),
                   },
                   label,

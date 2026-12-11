@@ -58,14 +58,28 @@ export const MAX_ROSTER = MAX_PLAYERS + MAX_LIBEROS;
 /** Court positions in display order: front row (4-3-2) then back row (5-6-1). */
 export const COURT_LAYOUT = Object.freeze([4, 3, 2, 5, 6, 1]);
 
-/** Skills the coach scouts, and the 0 to 3 grade scale used for every skill. */
+/** Skills the coach scouts; each touch gets one of the five LEVELS below. */
 export const SKILLS = Object.freeze({
   serve: 'Serve',
   receive: 'Receive',
+  set: 'Set',
   attack: 'Attack',
   block: 'Block',
 });
-export const GRADES = Object.freeze(['Error', 'Poor', 'Good', 'Perfect']);
+/**
+ * The five levels of a scouted action, from the coach's point of view (value is what averages are made of).
+ * Records made before 0.105 used four grades, 0 Error, 1 Poor, 2 Good, 3 Perfect: LEGACY_GRADE_LEVEL maps them.
+ */
+export const LEVELS = Object.freeze([
+  { value: -2, symbol: '--', name: 'Failure', meaning: 'Failure: a point for the opponent' },
+  { value: -1, symbol: '-', name: 'Too easy', meaning: 'Not a point, but a ball too easy for the opponent to play (for example an easy serve to the libero)' },
+  { value: 0, symbol: '0', name: 'Neutral', meaning: 'Neutral' },
+  { value: 1, symbol: '+', name: 'Difficult', meaning: 'A ball that is difficult for the opponent to play' },
+  { value: 2, symbol: '++', name: 'Perfect', meaning: 'Perfect: our point (ace, attack) or a perfect pass or set' },
+]);
+export const LEGACY_GRADE_LEVEL = Object.freeze([-2, -1, 1, 2]);
+/** "+1", "0", "-2": a level or an average with its sign. */
+export const signed = (n) => (n > 0 ? `+${n}` : String(n));
 
 /** In a deciding set the teams change sides when the first team reaches this many points. */
 export const SIDE_SWITCH_POINTS = 8;
@@ -73,8 +87,21 @@ export const SIDE_SWITCH_POINTS = 8;
 /** Who signs the scoresheet after the match, in the order of its boxes. */
 export const MATCH_SIGNERS = { captainHome: 'Home captain', captainAway: 'Away captain', referee1: '1st Referee', referee2: '2nd Referee', scorer: 'Scorer' };
 
-/** Disciplinary sanctions, recorded as remarks. */
-export const SANCTIONS = { yellow: 'Yellow card', red: 'Red card', yellowRed: 'Yellow and red card' };
+/** Disciplinary cards, recorded as remarks (annotation only: nothing changes in the score, the serve or the lineup). */
+export const SANCTIONS = {
+  yellow: 'Yellow card',
+  red: 'Red card',
+  yellowRed: 'Red and yellow cards together',
+  disqualification: 'Red and yellow cards apart',
+};
+
+/** The official term, whether it is a sanction, and what it means in the rules, for each card. */
+export const SANCTION_RULES = {
+  yellow: { term: 'Warning', sanction: false, effect: 'formal notice, no point lost' },
+  red: { term: 'Penalty', sanction: true, effect: 'point and serve to the opponent' },
+  yellowRed: { term: 'Expulsion', sanction: true, effect: 'out for the rest of the set' },
+  disqualification: { term: 'Disqualification', sanction: true, effect: 'out for the rest of the match' },
+};
 
 /**
  * The 5 player rule (an option of custom rules): a team that is a player short plays with a "ghost" in position 6.
@@ -82,3 +109,15 @@ export const SANCTIONS = { yellow: 'Yellow card', red: 'Red card', yellowRed: 'Y
  * loses the serve (no point for the other team).
  */
 export const GHOST_ID = 'ghost';
+
+/**
+ * How much the coach scouts. A device setting.
+ *  basic  only how each point was won or lost
+ *  serve  basic plus a rating of every serve of ours (serve first, then the point buttons)
+ *  full   serve flow plus ratings of receive, set, attack and block from the court
+ */
+export const SCOUTING_MODES = Object.freeze([
+  { id: 'basic', name: 'Basic', hint: 'Only how each point was won or lost' },
+  { id: 'serve', name: 'Serve flow', hint: 'Rate each of our serves, then say how the point was won or lost' },
+  { id: 'full', name: 'Full', hint: 'Serve flow, plus receive, set, attack and block ratings from the court' },
+]);

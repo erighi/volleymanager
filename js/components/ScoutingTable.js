@@ -1,11 +1,11 @@
 import { Component } from '../core/Component.js';
 import { h } from '../core/dom.js';
-import { SIDES, SKILLS } from '../models/constants.js';
+import { SIDES, SKILLS, signed } from '../models/constants.js';
 
-const SHORT = { serve: 'Srv', receive: 'Rec', attack: 'Atk', block: 'Blk' };
+const SHORT = { serve: 'Srv', receive: 'Rec', set: 'Set', attack: 'Atk', block: 'Blk' };
 
-/** "3 · 2.3" = three marks, average grade 2.3. */
-export const markCell = ({ count, sum }) => (count ? `${count} · ${(sum / count).toFixed(1)}` : '–');
+/** "3 · +1.3" = three marks, average level +1.3 (on the scale -2 to +2). */
+export const markCell = ({ count, sum }) => (count ? `${count} · ${signed(Number((sum / count).toFixed(1)))}` : '–');
 
 /** Everything the coach has scouted so far, per player, for both teams (own team first). */
 export class ScoutingTable extends Component {
@@ -35,7 +35,7 @@ export class ScoutingTable extends Component {
         'div',
         { class: 'flex justify-between items-center' },
         h('h2', { class: 'text-sm upper text-side bold truncate' }, `${team.name}${side === match.mySide ? ' (us)' : ''}`),
-        h('span', { class: 'text-xs text-muted' }, 'marks · average (0 to 3)'),
+        h('span', { class: 'text-xs text-muted' }, 'marks · average (-2 to +2)'),
       ),
       scouted.length
         ? h(
@@ -70,7 +70,7 @@ export class ScoutingTable extends Component {
               ),
             ),
           )
-        : h('p', { class: 'text-sm text-muted' }, 'No marks yet. Tap a player on the Court tab to grade a serve, reception, attack or block.'),
+        : h('p', { class: 'text-sm text-muted' }, 'No marks yet. Tap a player on the Court tab to rate a serve, reception, attack or block.'),
     );
   }
 }

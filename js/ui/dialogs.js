@@ -6,7 +6,7 @@ import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
 import { Court } from '../components/Court.js';
 import { pie } from '../components/Pie.js';
 import { Selection } from '../core/Selection.js';
-import { COURT_LAYOUT, EARLY_REASONS, FORMATIONS, GHOST_ID, SANCTIONS, GRADES, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
+import { COURT_LAYOUT, EARLY_REASONS, FORMATIONS, GHOST_ID, SANCTIONS, SANCTION_RULES, LEVELS, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
 import { withGhost } from '../models/rotation.js';
 import { Team } from '../models/Team.js';
 import { DomainError } from '../models/errors.js';
@@ -838,7 +838,7 @@ export class RemarkDialog {
 }
 
 /**
- * Default remarks for a yellow card, a red card, or both: pick the card, the team, a player or the coach, and
+ * Default remarks for the official cards (warning, penalty, expulsion, disqualification): pick the card, the team, a player or the coach, and
  * the reason. The time, the set and the score are added by themselves.
  */
 function sanctionForm(controller, onDone) {
@@ -864,7 +864,10 @@ function sanctionForm(controller, onDone) {
     const team = form.side ? match.team(form.side) : null;
     holder.replaceChildren(
       ...[
-      chips('Card', Object.entries(SANCTIONS), form.kind, (v) => ((form.kind = v), draw()), 'Card'),
+      chips('Card', Object.entries(SANCTIONS).map(([key, label]) => [key, `${label} · ${SANCTION_RULES[key].term}`]), form.kind, (v) => ((form.kind = v), draw()), 'Card'),
+      form.kind
+        ? h('p', { class: 'text-xs text-muted', 'aria-label': 'What the card means' }, `${SANCTION_RULES[form.kind].term}: ${SANCTION_RULES[form.kind].sanction ? 'a sanction' : 'not a sanction'}. ${SANCTION_RULES[form.kind].effect[0].toUpperCase()}${SANCTION_RULES[form.kind].effect.slice(1)}. Only noted here: the score, the serve and the lineup are not changed.`)
+        : null,
       chips('Team', SIDES.map((side) => [side, match.team(side).name]), form.side, (v) => ((form.side = v), (form.playerId = ''), draw()), 'Sanction team'),
       team
         ? h(
@@ -1333,7 +1336,7 @@ export class NoteDialog {
  * (0 to 3), substitute now, or queue a substitution for later.
  */
 export class PlayerSheet {
-  static open(controller, side, playerId) {
+  static open(controller, side, playerId, { skills = Object.keys(SKILLS), waiting = false } = {}) {
     const { match, state } = controller;
     const team = match.team(side);
     const player = team.player(playerId);
@@ -1355,20 +1358,22 @@ export class PlayerSheet {
           ),
           h(
             'div',
-            { class: 'grid cols-4 gap-2 grow' },
-            GRADES.map((grade, value) =>
+            { class: 'grid cols-5 gap-1 grow' },
+            LEVELS.map((level) =>
               h(
                 'button',
                 {
-                  class: 'btn btn-side',
-                  'aria-label': `${label} ${value} ${grade}`,
+                  class: 'btn btn-side btn-sm tabular',
+                  'aria-label': `${label} ${level.symbol} ${level.name}`,
+                  title: level.meaning,
+                  disabled: waiting,
                   onClick: () => {
-                    if (!controller.scout(side, playerId, skill, value)) return;
-                    Toast.show(`${label} ${value} · ${player.label}`);
+                    if (!controller.scout(side, playerId, skill, level.value)) return;
+                    Toast.show(`${label} ${level.symbol} · ${player.label}`);
                     close();
                   },
                 },
-                String(value),
+                level.symbol,
               ),
             ),
           ),
@@ -1402,11 +1407,14 @@ export class PlayerSheet {
       return h(
         'div',
         { class: `side-${side} flex col gap-4` },
-        section(
-          'Scout',
-          GRADES.map((g, i) => `${i} ${g}`).join(' · '),
-          ...Object.entries(SKILLS).map(scoutRow),
-        ),
+        skills.length
+          ? section(
+              'Scout',
+              waiting ? 'Rate the serve first: the other ratings wait until it is recorded.' : null,
+              h('ul', { class: 'text-xs text-muted', 'aria-label': 'Levels' }, LEVELS.map((l) => h('li', {}, h('span', { class: 'bold tabular' }, l.symbol), ` ${l.meaning}`))),
+              ...skills.map((skill) => scoutRow([skill, SKILLS[skill]])),
+            )
+          : null,
         section(
           'Substitute now',
           `Substitutions used: ${used} of ${limit ?? 'unlimited'}`,
