@@ -3,6 +3,12 @@ import { JsonStore } from './core/Storage.js';
 import { Settings } from './core/Settings.js';
 import { Repository } from './core/Repository.js';
 import { Router } from './core/Router.js';
+import { Integrity } from './core/Integrity.js';
+import { GoogleDrive } from './core/GoogleDrive.js';
+import { Backend } from './core/Backend.js';
+import { EventSync } from './models/EventSync.js';
+import { OnlineIndex } from './models/OnlineIndex.js';
+import { ScheduleSync } from './models/ScheduleSync.js';
 import { DataVersion } from './core/DataVersion.js';
 import { Updater } from './core/Updater.js';
 import { UpdateNotice } from './components/UpdateNotice.js';
@@ -25,6 +31,10 @@ import { ScorerHomeView } from './views/ScorerHomeView.js';
 import { ScorerView } from './views/ScorerView.js';
 import { SpectatorHomeView } from './views/SpectatorHomeView.js';
 import { SpectatorMatchView } from './views/SpectatorMatchView.js';
+import { WatchView } from './views/WatchView.js';
+import { CourtChooseView } from './views/CourtChooseView.js';
+import { CourtQrView } from './views/CourtQrView.js';
+import { CourtView } from './views/CourtView.js';
 import { ScoreSheetView } from './views/ScoreSheetView.js';
 import { SettingsView } from './views/SettingsView.js';
 import { TeamFormView } from './views/TeamFormView.js';
@@ -69,6 +79,10 @@ export class App {
     const store = new JsonStore();
     const players = new PlayerLibrary({ store });
     this.ctx = {
+      store,
+      drive: new GoogleDrive({ store }),
+      backend: new Backend({ store }),
+      integrity: new Integrity({ store }),
       players,
       matches: new MatchLibrary({ store, roles: ROLES.map((r) => r.id) }),
       tournaments: new Repository({ store, key: 'vk.tournaments', Model: Tournament }),
@@ -78,11 +92,19 @@ export class App {
       updater: new Updater(),
       dataVersion: new DataVersion(store),
     };
+    this.ctx.schedule = new ScheduleSync({ store, drive: this.ctx.drive, integrity: this.ctx.integrity, roles: ROLES.filter((r) => !r.follows).map((r) => r.id), notify: [this.ctx.matches, this.ctx.tournaments] });
+    this.ctx.online = new OnlineIndex({ store });
+    this.ctx.eventSync = new EventSync({ store, backend: this.ctx.backend, matches: this.ctx.matches, online: this.ctx.online });
+    // The same schedule sync, on the backend instead of Drive (the server's rules replace the file signature).
+    this.ctx.backendSchedule = new ScheduleSync({ store, drive: this.ctx.backend, roles: ROLES.filter((r) => !r.follows).map((r) => r.id), notify: [this.ctx.matches, this.ctx.tournaments], key: 'vk.backend.lastSync', onItem: (kind, id, info) => this.ctx.online.mark(kind, id, info), canPush: (kind, id) => this.ctx.online.has(kind, id), clubOf: (kind, id) => this.ctx.online.clubOf(kind, id) }); // nothing leaves the device until the user publishes it
     this.ctx.dataVersion.check();
     this.ctx.updater.on('change', () => this.#renderNotice());
     this.ctx.rulesets.seedTemplates();
     this.ctx.settings.apply();
     this.ctx.matches.listenToExternalChanges();
+    // Every local write of a record sends the new events soon; offline it simply waits. Scoring never waits for this.
+    this.ctx.matches.on('change', (e) => e.role && !e.external && this.ctx.eventSync.push(e.role, e.id));
+    globalThis.window?.addEventListener('online', () => this.#syncNow());
     this.ctx.tournaments.listenToExternalChanges();
     this.ctx.teams.listenToExternalChanges();
     this.ctx.rulesets.listenToExternalChanges();
@@ -97,6 +119,8 @@ export class App {
   /** '/' asks who you are; every other route lives under /<role>/. */
   #registerRoutes() {
     this.router.add('/', RoleSelectView);
+    this.router.add('/court/:data', CourtChooseView); // a court's QR code lands here
+    this.router.add('/watch/:token', WatchView); // a spectator link or QR code: join the match, then open it
     this.router
       .add(SPECTATOR.path(), SpectatorHomeView, { role: SPECTATOR })
       .add(SPECTATOR.path('tournament', ':id'), TournamentView, { role: SPECTATOR })
@@ -108,11 +132,13 @@ export class App {
         .add(role.path('new-match'), NewMatchView, { role })
         .add(role.path('new-tournament'), NewTournamentView, { role })
         .add(role.path('tournament', ':id'), TournamentView, { role })
+        .add(role.path('tournament', ':id', 'qr'), CourtQrView, { role })
         .add(role.path('match', ':id'), views.match, { role })
         .add(role.path('settings'), SettingsView, { role })
         .add(role.path('settings', 'ruleset', 'new'), RulesetFormView, { role }) // before :id
         .add(role.path('settings', 'ruleset', ':id'), RulesetFormView, { role });
 
+      this.router.add(role.path('court', ':data'), CourtView, { role }); // the court's match list, as scorer or as coach
       if (role.scoresheet) this.router.add(role.path('match', ':id', 'scoresheet'), ScoreSheetView, { role });
 
       // The player and team libraries belong to the roles that manage teams.
@@ -133,7 +159,20 @@ export class App {
     this.footerRoot.textContent = `Volley Keeper v${VERSION}`;
   }
 
+  /** Refresh the profile (role, teams) and send whatever is waiting. All best effort. */
+  async #syncNow() {
+    const { backend, eventSync } = this.ctx;
+    if (!backend.isConfigured) return;
+    try {
+      if (backend.canSync) await backend.refreshProfile();
+      await eventSync.flushAll();
+    } catch {
+      /* offline or signed out: the events stay on the device */
+    }
+  }
+
   start() {
+    this.#syncNow();
     this.#renderFooter();
     this.router.start();
     this.#renderNotice();

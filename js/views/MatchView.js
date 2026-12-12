@@ -5,11 +5,15 @@ import { View } from '../core/View.js';
 import { Court } from '../components/Court.js';
 import { EventLog } from '../components/EventLog.js';
 import { Breadcrumbs } from '../components/Breadcrumbs.js';
+import { GHOST_ID } from '../models/constants.js';
 import { Scoreboard } from '../components/Scoreboard.js';
 import { Tabs } from '../components/Tabs.js';
-import { LineupDialog, MatchDetailsDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
+import { EndSetEarlyDialog, FivePlayersDialog, RemarkDialog, RemovePointsDialog, LineupDialog, MatchDetailsDialog, MatchRecapDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
 import { SIDES } from '../models/constants.js';
 import { Toast } from '../ui/Toast.js';
+import { Modal } from '../ui/Modal.js';
+import { QrCode } from '../core/QrCode.js';
+import { QrImage } from '../components/QrImage.js';
 
 /**
  * Everything the scorer and coach screens have in common. Subclasses fill in
@@ -37,10 +41,17 @@ export class MatchView extends View {
 
     this.swapSeen = this.swapKey();
     this.setsDone = this.finishedSets();
+    this.matchOver = this.match.state.status === 'finished';
+    this.awaitingEnd = this.match.state.status === 'awaiting_end';
     this.own(this.controller.on('change', () => this.#announceSwap()))
       .own(this.controller.on('error', (message) => Toast.error(message)))
       .own(this.selection.on('change', () => this.refresh()))
       .own(this.matches.on('change', ({ external }) => external && this.controller.reload()));
+    // Stay current with the server in the background; a failure never reaches the match screen.
+    if (ctx.eventSync) {
+      this.own(ctx.eventSync.open(this.role.id, params.id));
+      this.own(ctx.eventSync.on('change', () => (this.#updateSyncNote(), this.onSyncChange())));
+    }
   }
 
   // ---- hooks ------------------------------------------------------------
@@ -68,6 +79,38 @@ export class MatchView extends View {
   }
   courtFooter() {
     return null;
+  }
+  /** Whether this screen can hand out a live spectator link (the scorer's, when signed in to the backend). */
+  get canShare() {
+    return false;
+  }
+  /** Make a spectator link for this match and show it with its QR code. */
+  async #share() {
+    try {
+      const token = await this.ctx.eventSync.share(this.match.id);
+      const link = `${window.location.origin}${window.location.pathname}#/watch/${token}`;
+      const qr = QrCode.fits(link) ? QrCode.encode(link) : null;
+      Modal.open('Live link for spectators', () =>
+        h(
+          'div',
+          { class: 'flex col gap-3 items-center text-center' },
+          qr ? new QrImage(qr, 'QR code of the live link', { class: 'qr-image' }).render() : null,
+          h('input', { class: 'input', readonly: true, value: link, 'aria-label': 'Live link', onFocus: (e) => e.target.select() }),
+          h('span', { class: 'text-xs text-muted' }, 'Anyone with this link sees the score, lineups, timeouts, substitutions and cards live. Teams appear with the names and numbers on the roster. Coach notes and scouting are never shared.'),
+        ),
+      );
+    } catch (error) {
+      Toast.error(error.message);
+    }
+  }
+
+  /** Whether the end of the match brings up the match recap (with notes). Only the scorer's screen does. */
+  get hasMatchRecap() {
+    return false;
+  }
+  /** Whether the end of the match brings up the recap even though this screen does not confirm anything (the coach's). */
+  get showsEndRecap() {
+    return false;
   }
   /** Whether the breadcrumbs carry a Scoresheet link (the scorer's official sheet). */
   get hasScoresheet() {
@@ -106,9 +149,24 @@ export class MatchView extends View {
     const done = this.finishedSets();
     const justFinished = done > this.setsDone ? this.match.state.sets.filter((set) => set.winner).at(-1) : null;
     this.setsDone = done;
+    const { state } = this.match;
+    const over = state.status === 'finished';
+    const awaiting = state.status === 'awaiting_end';
+    const wasAwaiting = this.awaitingEnd;
+    // The recap comes up when a set or the match is decided (to be confirmed), or, for a match that ends by itself, when it ends.
+    const justDecided = awaiting && !wasAwaiting;
+    const justOver = over && !this.matchOver && !wasAwaiting;
+    this.matchOver = over;
+    this.awaitingEnd = awaiting;
     this.refresh();
     if (justSwapped) SwitchSidesDialog.open(this.match);
-    if (justFinished) SetRecapDialog.open(this.match, justFinished.number);
+    const controller = this.readOnly ? null : this.controller; // remarks can be added in the recaps
+    if (this.hasMatchRecap && (justDecided || justOver)) {
+      // The deciding set gets one recap of the whole match instead of two stacked popups.
+      if (state.decided?.kind === 'set') SetRecapDialog.open(this.match, state.decided.set, { controller: this.controller });
+      else MatchRecapDialog.open(this.controller);
+    } else if (this.showsEndRecap && justOver && !this.readOnly) MatchRecapDialog.open(this.controller);
+    else if (justFinished && !awaiting && !wasAwaiting) SetRecapDialog.open(this.match, justFinished.number, { controller });
   }
 
   /** A read-only role (the spectator) can look at everything and change nothing. */
@@ -128,15 +186,18 @@ export class MatchView extends View {
     if (!this.controller) return this.#notFound();
     // Before the first set there is no score or court yet: just the phases, details and what to do next.
     const started = Boolean(this.match.state.current);
+    if (!this.tabs().some((t) => t.id === this.activeTab)) this.activeTab = this.tabs()[0].id;
     const main = started
       ? [
           this.scoreboard(),
-          this.#details(),
+          this.courtsUnderScore ? this.#courts() : this.#details(),
           this.#flow(),
           this.controls(),
+          this.#setActions(),
+          this.rosterSignatures(),
           new Tabs({
             tabs: this.tabs(),
-            active: this.tabs().some((t) => t.id === this.activeTab) ? this.activeTab : 'court',
+            active: this.activeTab,
             onChange: (id) => {
               this.activeTab = id;
               this.refresh();
@@ -144,13 +205,30 @@ export class MatchView extends View {
           }).render(),
           this.#panel(),
         ]
-      : [this.#flow(), this.#details()];
+      : [this.teamLinkCard(), this.#flow(), this.rosterSignatures(), this.#details()];
     return h(
       'div',
       { class: 'flex col' },
       this.#header(),
       h('main', { class: 'flex col gap-4 p-4 mx-auto w-full max-w-lg' }, ...main),
     );
+  }
+
+  /** "3 events not sent yet" or why the server refused them; empty when everything is on the server (or sync is off). */
+  #syncNote() {
+    const { eventSync, backend } = this.ctx;
+    const role = this.role.follows ? null : this.role.id;
+    if (!role || !backend?.canSync) return null;
+    const s = eventSync.status(role, this.match.id);
+    const text = s.blocked ? `Not sent: ${s.blocked}` : s.rejected.length ? `${s.rejected.length} event${s.rejected.length === 1 ? '' : 's'} refused by the server: ${s.rejected[0].reason}` : s.pending ? `${s.pending} event${s.pending === 1 ? '' : 's'} not sent yet (kept on this device)` : s.diverged ? `${s.diverged} undone event${s.diverged === 1 ? ' is' : 's are'} still in the shared log` : '';
+    return h('span', { class: cx('text-xs', s.blocked || s.rejected.length ? 'text-danger' : 'text-muted'), role: 'status', 'aria-label': 'Sync status', 'data-sync-note': '' }, text);
+  }
+
+  #updateSyncNote() {
+    const note = this.element?.querySelector('[data-sync-note]');
+    const next = this.#syncNote();
+    if (note && next) note.replaceWith(next);
+    else if (note || next) this.refresh();
   }
 
   #header() {
@@ -164,10 +242,11 @@ export class MatchView extends View {
       h(
         'div',
         { class: 'flex items-center gap-3' },
-        h('a', { class: 'btn btn-ghost btn-sm', href: back, 'aria-label': 'Back' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-back', href: back, 'aria-label': 'Back' }, '←'),
         h('span', { class: 'grow truncate bold text-sm' }, this.match.title),
         h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
       ),
+      this.#syncNote(),
       new Breadcrumbs(this.match, (item) => PhaseReviewDialog.open(this.match, item, { sides: this.lineupSides() }), {
         sheetHref: this.hasScoresheet ? role.href('match', this.match.id, 'scoresheet') : null,
       }).render(),
@@ -197,6 +276,47 @@ export class MatchView extends View {
     );
   }
 
+  /** Scorer and coach: stop the live set early (forfeit, venue safety, other) or take points off a team (a rotation fault awarded later). */
+  #setActions() {
+    if (this.readOnly) return null;
+    const live = this.match.state.isLive;
+    return h(
+      'div',
+      { class: 'flex wrap gap-2' },
+      // where the details box is not shown, the details are edited from here
+      this.courtsUnderScore ? h('button', { class: 'btn btn-sm', onClick: () => MatchDetailsDialog.open(this.controller) }, 'Match details') : null,
+      h('button', { class: 'btn btn-sm', onClick: () => RemarkDialog.open(this.controller) }, 'Remarks'),
+      this.canShare && this.ctx.backend?.canSync ? h('button', { class: 'btn btn-sm', onClick: () => this.#share() }, 'Share live link') : null,
+      live ? h('button', { class: 'btn btn-sm', onClick: () => RemovePointsDialog.open(this.controller) }, 'Remove points') : null,
+      live && this.match.config.fivePlayerRule && this.#someoneHasSix() ? h('button', { class: 'btn btn-sm', onClick: () => FivePlayersDialog.open(this.controller) }, '5 players') : null,
+      live ? h('button', { class: 'btn btn-danger btn-sm', onClick: () => EndSetEarlyDialog.open(this.controller) }, 'End set early') : null,
+    );
+  }
+
+  /** 5 player rule: the button is for teams that still have six on court. */
+  #someoneHasSix() {
+    const set = this.match.state.current;
+    return Boolean(set) && ['home', 'away'].some((side) => !set.lineups[side].includes(GHOST_ID));
+  }
+
+  /** A section to sign the rosters in. Only the scorer has one. */
+  /** The sync state changed (events sent, team name learned). Screens that show something derived from it can refresh. */
+  onSyncChange() {}
+
+  /** Before the match starts: the coach's chance to use a team from their own library (CoachView). */
+  teamLinkCard() {
+    return null;
+  }
+
+  rosterSignatures() {
+    return null;
+  }
+
+  /** True when the two courts sit right under the scoreboard (and the match details box is left out). */
+  get courtsUnderScore() {
+    return false;
+  }
+
   /** Reopens the recap of the latest finished set. */
   #recapButton() {
     const last = this.match.state.sets.filter((set) => set.winner).at(-1);
@@ -209,6 +329,7 @@ export class MatchView extends View {
   #flow() {
     const { state } = this.match;
     if (state.status === 'live') return null;
+    if (state.status === 'awaiting_end') return this.#decided(state);
     if (state.status === 'finished') {
       const winner = this.match.team(state.winner).name;
       return h(
@@ -218,6 +339,7 @@ export class MatchView extends View {
         h('span', { class: 'text-xl bold text-side' }, `${winner} win`),
         h('span', { class: 'text-lg tabular' }, `${state.setsWon.home}–${state.setsWon.away}`),
         this.#recapButton(),
+        this.hasMatchRecap || (this.showsEndRecap && !this.readOnly) ? h('button', { class: 'btn btn-sm', onClick: () => MatchRecapDialog.open(this.controller) }, 'Match recap') : null,
         this.readOnly ? null : h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last action'),
       );
     }
@@ -254,6 +376,25 @@ export class MatchView extends View {
     );
   }
 
+  /** A set or the match is decided but not recorded: the scorer confirms it (or undoes the last point). Others just wait. */
+  #decided(state) {
+    const { kind, side, set: number } = state.decided;
+    const isSet = kind === 'set';
+    const winner = this.match.team(side).name;
+    const score = isSet ? `${state.current.score.home}–${state.current.score.away}` : `${state.setsWon.home}–${state.setsWon.away}`;
+    const review = () => (isSet ? SetRecapDialog.open(this.match, number, { controller: this.controller }) : MatchRecapDialog.open(this.controller));
+    const noun = isSet ? 'set' : 'match';
+    return h(
+      'section',
+      { class: `card side-${side} border-side flex col items-center gap-2 text-center`, 'aria-label': isSet ? 'Set decided' : 'Match decided' },
+      h('span', { class: 'text-xs upper text-muted' }, this.readOnly ? 'Waiting for the scorer to confirm' : isSet ? `Set ${number} decided` : 'Match decided'),
+      h('span', { class: 'text-xl bold text-side' }, isSet ? `${winner} win set ${number} (${score})` : `${winner} win ${score}`),
+      this.readOnly || !this.hasMatchRecap ? null : h('span', { class: 'text-sm text-muted' }, `The ${noun} is recorded when you confirm it.`),
+      this.hasMatchRecap ? h('button', { class: 'btn btn-primary btn-lg w-full', onClick: review }, `Review and end the ${noun}`) : null,
+      this.readOnly ? null : h('button', { class: 'btn btn-sm', onClick: () => this.controller.undo() }, 'Undo last action'),
+    );
+  }
+
   /** Between phases, as a spectator sees it: what the scorer is getting ready, with nothing to press. */
   #waiting(heading, state) {
     const next = state.nextSetNumber;
@@ -283,6 +424,11 @@ export class MatchView extends View {
     const custom = this.panel(this.activeTab);
     if (custom) return custom;
     if (this.activeTab === 'log') return new EventLog(this.match).render();
+    return this.#courts();
+  }
+
+  /** The two courts, left and right in sidesOnScreen() order. */
+  #courts() {
     return h(
       'div',
       { class: 'grid cols-2 gap-2' }, // the two courts sit left and right, in sidesOnScreen() order
@@ -300,6 +446,14 @@ export class MatchView extends View {
     );
   }
 
+  /** A team asks for a timeout. By default it is recorded at once; the scorer confirms it in a popup first. */
+  requestTimeout(side) {
+    if (this.controller.timeout(side)) this.onTimeout(side);
+  }
+
+  /** Called after a timeout was recorded for `side`. Subclasses can react (the scorer starts the countdown). */
+  onTimeout() {}
+
   /** Timeout button shared by both roles. */
   timeoutButton(side, extraClass = '') {
     const { state, config } = this.match;
@@ -310,7 +464,7 @@ export class MatchView extends View {
       {
         class: cx('btn', extraClass),
         disabled: !state.isLive || (left !== null && left <= 0),
-        onClick: () => this.controller.timeout(side),
+        onClick: () => this.requestTimeout(side),
       },
       `Timeout (${left ?? '∞'})`,
     );

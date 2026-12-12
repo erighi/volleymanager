@@ -40,6 +40,7 @@ export class MatchLibrary extends EventEmitter {
   }
 
   writeInfo(info) {
+    info = { ...info, updatedAt: Date.now() }; // which copy is newer, when syncing a schedule with Drive
     const infos = this.infos();
     const index = infos.findIndex((i) => i.id === info.id);
     if (index < 0) infos.push(info);

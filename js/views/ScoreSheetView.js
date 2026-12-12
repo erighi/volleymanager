@@ -5,7 +5,7 @@ import { ScoreSheet } from '../components/ScoreSheet.js';
 
 /**
  * The official scoresheet as a page of its own: landscape, read-only, with a Print button
- * (A4 landscape). It is always the scorer's official record, whichever role opens it, and it
+ * (A3 landscape). It is always the scorer's official record, whichever role opens it, and it
  * follows that record, so it stays current if the match is open elsewhere.
  */
 export class ScoreSheetView extends View {
@@ -40,15 +40,15 @@ export class ScoreSheetView extends View {
       h(
         'header',
         { class: `side-${role.id} no-print bg-surface border-b flex items-center gap-3 px-3 py-2` },
-        h('a', { class: 'btn btn-ghost btn-sm', href: role.href('match', match.id), 'aria-label': 'Back to the match' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-back', href: role.href('match', match.id), 'aria-label': 'Back to the match' }, '←'),
         h('span', { class: 'grow truncate bold text-sm' }, `Scoresheet · ${match.title}`),
         h('button', { class: 'btn btn-primary btn-sm', type: 'button', onClick: () => window.print() }, 'Print'),
       ),
-      h('p', { class: 'no-print text-xs text-muted px-3 pt-2' }, 'Landscape sheet: turn your phone or scroll sideways. It prints on A4 landscape.'),
+      h('p', { class: 'no-print text-xs text-muted px-3 pt-2' }, 'Landscape sheet: turn your phone or scroll sideways. It prints on A3 landscape.'),
       match.events.length
         ? null
         : h('p', { class: 'no-print text-sm bold px-3 pt-2', role: 'status' }, 'The scorer has not recorded this match on this device, so there is nothing on the sheet yet.'),
-      h('main', { class: 'sheet-wrap p-3' }, new ScoreSheet(match).render()),
+      h('main', { class: 'sheet-wrap p-3' }, new ScoreSheet(match, match.tournamentId ? this.ctx.tournaments.get(match.tournamentId) : null).render()),
     );
   }
 }

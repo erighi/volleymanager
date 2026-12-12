@@ -5,7 +5,7 @@
  * which is what makes browsers install a new shell. The new worker waits until the user
  * chooses to update (see js/core/Updater.js), so a match in progress is never reloaded.
  */
-const VERSION = '0.41.1';
+const VERSION = '0.110.0';
 const CACHE = `volley-keeper-${VERSION}`;
 
 const ASSETS = [
@@ -23,6 +23,7 @@ const ASSETS = [
   'js/main.js',
   'js/version.js',
   'js/App.js',
+  'js/core/image.js',
   'js/core/Component.js',
   'js/core/EventEmitter.js',
   'js/core/Repository.js',
@@ -59,13 +60,36 @@ const ASSETS = [
   'js/components/Court.js',
   'js/components/EventLog.js',
   'js/components/MatchClock.js',
+  'js/components/SignaturePad.js',
   'js/components/MatchDetailsFields.js',
   'js/components/MatchRosterEditor.js',
   'js/components/MatchupEditor.js',
+  'js/components/QrImage.js',
+  'js/core/GoogleDrive.js',
+  'js/core/Backend.js',
+  'js/models/EventSync.js',
+  'js/models/OnlineIndex.js',
+  'js/models/TeamLink.js',
+  'js/views/WatchView.js',
+  'vendor/supabase-js-2.119.0.umd.js',
+  'js/core/Integrity.js',
+  'js/models/ScoutingMode.js',
+  'js/models/TacticsBoard.js',
+  'js/components/Incidents.js',
+  'js/components/SetsRecap.js',
+  'js/components/TacticsBoardView.js',
+  'js/core/QrCode.js',
+  'js/models/Backup.js',
+  'js/models/ScheduleSync.js',
+  'js/models/CourtPlan.js',
+  'js/views/CourtChooseView.js',
+  'js/views/CourtView.js',
+  'js/views/CourtQrView.js',
   'js/components/MiniCourt.js',
   'js/components/Breadcrumbs.js',
   'js/components/PlannedSubs.js',
   'js/components/PointsSummary.js',
+  'js/components/OrganizerFields.js',
   'js/components/Pie.js',
   'js/components/RotationPlanner.js',
   'js/components/ScoutingTable.js',
@@ -79,6 +103,8 @@ const ASSETS = [
   'js/components/UpdateNotice.js',
   'js/ui/Modal.js',
   'js/ui/Toast.js',
+  'js/ui/MatchRosterDialog.js',
+  'js/ui/TimeoutTimer.js',
   'js/ui/dialogs.js',
   'js/views/CoachHomeView.js',
   'js/views/CoachView.js',

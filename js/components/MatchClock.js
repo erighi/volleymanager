@@ -29,7 +29,7 @@ export class MatchClock extends Component {
 
   #paint(el) {
     const { state, config } = this.match;
-    const finished = state.status === 'finished';
+    const finished = state.status === 'finished' || state.status === 'awaiting_end';
     const up = state.isTimeUp();
     const left = state.timeLeftMs();
 

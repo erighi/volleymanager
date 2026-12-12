@@ -1,15 +1,22 @@
 import {
   CREDITED_REASONS,
+  EARLY_REASONS,
   FORMATIONS,
-  GRADES,
+  GHOST_ID,
+  LEGACY_GRADE_LEVEL,
+  LEVELS,
+  SANCTIONS,
+  SANCTION_RULES,
+  MATCH_SIGNERS,
   REASONS,
   SIDES,
   SIDE_SWITCH_POINTS,
   SKILLS,
   otherSide,
 } from './constants.js';
+import { clockTime } from '../core/time.js';
 import { DomainError } from './errors.js';
-import { rotate } from './rotation.js';
+import { rotate, withGhost } from './rotation.js';
 
 const zero = () => ({ home: 0, away: 0 });
 const emptyStat = () => ({ points: 0, attack: 0, ace: 0, block: 0, errors: 0 });
@@ -29,6 +36,11 @@ export class MatchState {
     this.sets = [];
     this.setsWon = zero();
     this.winner = null;
+    /**
+     * Automatic rules, scorer's record: a set (or the match) has been won on the court but the scorer has not
+     * confirmed it yet, so it is not recorded. { kind: 'set' | 'match', set: number, side, t } or null.
+     */
+    this.decided = null;
     this.log = [];
     /** Match clock: runs from the first whistle until the match ends. */
     this.clock = { startedAt: null, endedAt: null };
@@ -37,13 +49,20 @@ export class MatchState {
     this.reasonTotals = { home: {}, away: {} }; // by the team that won the point
     this.scouting = [];
     this.plans = { home: [], away: [] };
+    /** Players who left the match for good (injured, say) under the 5 player rule, per side. */
+    this.out = { home: new Set(), away: new Set() };
     /** The toss waiting for its set to start (null once used), and every toss so far. */
     this.toss = null;
     this.tosses = [];
     /** Lineups confirmed for the coming set, waiting for the referee's first whistle (null once used). */
     this.pendingLineups = null;
+    this.pendingCaptains = { home: null, away: null }; // game captains appointed with the confirmed lineup
     /** The formation each team plays (5-1, 4-2, 6-2 or none). It carries over from set to set until changed. */
     this.formation = { home: 'none', away: 'none' };
+    /** The signatures of the coach or captain who handed in each roster (PNG data URLs). */
+    this.rosterSignatures = { home: null, away: null };
+    /** The signatures after the match: captainHome, captainAway, referee1, referee2, scorer (PNG data URLs). */
+    this.matchSignatures = Object.fromEntries(Object.keys(MATCH_SIGNERS).map((k) => [k, null]));
     this.skipped = []; // stored events that no longer pass the rules (see replay)
   }
 
@@ -78,9 +97,10 @@ export class MatchState {
     return this.sets.at(-1) ?? null;
   }
 
-  /** 'live' | 'between_sets' | 'finished' */
+  /** 'live' | 'between_sets' | 'awaiting_end' (a set or the match is decided, not yet confirmed) | 'finished' */
   get status() {
     if (this.winner) return 'finished';
+    if (this.decided) return 'awaiting_end';
     return this.current && !this.current.winner ? 'live' : 'between_sets';
   }
 
@@ -93,10 +113,11 @@ export class MatchState {
    *   toss -> lineup -> whistle -> set 1 -> lineup -> whistle -> set 2 -> ...
    *   -> (toss -> lineup -> whistle -> deciding set) -> end
    * The match and every set start at the referee's first whistle.
-   * 'toss' | 'lineup' | 'whistle' | 'set' | 'finished'
+   * 'toss' | 'lineup' | 'whistle' | 'set' | 'confirm' (waiting for the scorer to end the match) | 'finished'
    */
   get phase() {
     if (this.winner) return 'finished';
+    if (this.decided) return this.decided.kind === 'match' ? 'confirm' : 'set';
     if (this.isLive) return 'set';
     if (this.needsToss(this.nextSetNumber) && !this.toss) return 'toss';
     return this.pendingLineups ? 'whistle' : 'lineup';
@@ -115,7 +136,7 @@ export class MatchState {
   phasePlan() {
     const total =
       this.config.bestOf ??
-      (this.phase === 'finished' ? this.sets.length : this.isLive ? this.current.number : this.nextSetNumber);
+      (this.phase === 'finished' || this.phase === 'confirm' ? this.sets.length : this.isLive ? this.current.number : this.nextSetNumber);
     const items = [];
     for (let n = 1; n <= total; n += 1) {
       if (this.needsToss(n)) items.push({ id: `toss-${n}`, kind: 'toss', set: n, label: 'Toss' });
@@ -126,7 +147,8 @@ export class MatchState {
     items.push({ id: 'end', kind: 'end', set: null, label: 'End' });
 
     const finished = this.phase === 'finished';
-    const currentId = finished
+    const over = finished || this.phase === 'confirm'; // the match is decided: no more sets will be played
+    const currentId = over
       ? 'end'
       : this.phase === 'set'
         ? `set-${this.current.number}`
@@ -135,7 +157,7 @@ export class MatchState {
 
     return items.map((item, index) => {
       let status = 'upcoming';
-      if (finished) status = item.kind === 'end' || item.set <= this.sets.length ? 'done' : 'skipped';
+      if (over) status = item.kind === 'end' ? (finished ? 'done' : 'current') : item.set <= this.sets.length ? 'done' : 'skipped';
       else if (index < currentIndex) status = 'done';
       else if (index === currentIndex) status = 'current';
       return { ...item, status };
@@ -174,13 +196,15 @@ export class MatchState {
 
   benchOf(side) {
     const onCourt = new Set(this.current.lineups[side]);
-    return this.match.team(side).players.filter((p) => !onCourt.has(p.id));
+    return this.match.team(side).players.filter((p) => !onCourt.has(p.id) && !this.out[side].has(p.id));
   }
 
   /** Numbers for the recap of one set, worked out from the point log. */
   setRecap(number) {
     const set = this.sets.find((x) => x.number === number);
     if (!set) return null;
+    const pending = !set.winner && this.decided?.set === number; // won, waiting for the scorer to confirm
+    const endedAt = set.endedAt ?? (pending ? this.decided.t : null);
     const zero = () => ({ home: 0, away: 0 });
     const longestRun = zero();
     const biggestLead = zero();
@@ -203,10 +227,10 @@ export class MatchState {
     return {
       number,
       startedAt: set.startedAt ?? null,
-      endedAt: set.endedAt ?? null,
+      endedAt,
       score: { ...set.score },
-      winner: set.winner,
-      durationMs: set.startedAt != null && set.endedAt != null ? Math.max(0, set.endedAt - set.startedAt) : null,
+      winner: set.winner ?? (pending ? this.decided.side : null),
+      durationMs: set.startedAt != null && endedAt != null ? Math.max(0, endedAt - set.startedAt) : null,
       longestRun,
       biggestLead,
       leadChanges,
@@ -234,7 +258,7 @@ export class MatchState {
 
   elapsedMs(now = Date.now()) {
     if (this.clock.startedAt == null) return 0;
-    return Math.max(0, (this.clock.endedAt ?? now) - this.clock.startedAt);
+    return Math.max(0, (this.clock.endedAt ?? this.decided?.t ?? now) - this.clock.startedAt);
   }
 
   /** Milliseconds left on the time limit, or null when there is no limit. */
@@ -244,7 +268,7 @@ export class MatchState {
   }
 
   isTimeUp(now = Date.now()) {
-    return this.timeLeftMs(now) === 0 && this.status !== 'finished';
+    return this.timeLeftMs(now) === 0 && this.status !== 'finished' && this.status !== 'awaiting_end';
   }
 
   /** Per-skill { count, sum } for one player, optionally limited to one set. */
@@ -253,7 +277,7 @@ export class MatchState {
     for (const mark of this.scouting) {
       if (mark.playerId !== playerId || (set !== null && mark.set !== set)) continue;
       totals[mark.skill].count += 1;
-      totals[mark.skill].sum += mark.grade;
+      totals[mark.skill].sum += mark.level;
     }
     return totals;
   }
@@ -268,14 +292,23 @@ export class MatchState {
     for (const mark of this.scouting) {
       if (mark.side !== side || (set !== null && mark.set !== set)) continue;
       totals[mark.skill].count += 1;
-      totals[mark.skill].sum += mark.grade;
+      totals[mark.skill].sum += mark.level;
     }
     return totals;
   }
 
   // ---- reducer ----------------------------------------------------------
 
+  /** True once the serve of the current rally has been scouted (the coach's serve-first flow). */
+  get serveScouted() {
+    return this.#serveScouted;
+  }
+
+  #serveScouted = false;
+
   apply(event) {
+    // A new rally starts after every point, removal of points or set start.
+    if (event.type === 'point' || event.type === 'removePoints' || event.type === 'startSet') this.#serveScouted = false;
     switch (event.type) {
       case 'toss':
         return this.#toss(event);
@@ -285,14 +318,26 @@ export class MatchState {
         return this.#startSet(event);
       case 'point':
         return this.#point(event);
+      case 'removePoints':
+        return this.#removePoints(event);
+      case 'signRoster':
+        return this.#signRoster(event);
+      case 'signMatch':
+        return this.#signMatch(event);
       case 'timeout':
         return this.#timeout(event);
       case 'sub':
         return this.#sub(event);
+      case 'fivePlayers':
+        return this.#fivePlayers(event);
       case 'formation':
         return this.#formation(event);
       case 'note':
         return this.#note(event);
+      case 'remark':
+        return this.#remark(event);
+      case 'sanction':
+        return this.#sanction(event);
       case 'scout':
         return this.#scout(event);
       case 'planSub':
@@ -301,6 +346,10 @@ export class MatchState {
         return this.#dropPlan(event);
       case 'endSet':
         return this.#endSet(event);
+      case 'endSetEarly':
+        return this.#endSetEarly(event);
+      case 'confirmEnd':
+        return this.#confirmEnd(event);
       case 'endMatch':
         return this.#endMatch(event);
       default:
@@ -316,6 +365,7 @@ export class MatchState {
    */
   #toss(event) {
     if (this.winner) throw new DomainError('The match is finished');
+    if (this.decided) throw new DomainError(`Confirm the end of the ${this.decided.kind} first`);
     if (this.isLive) throw new DomainError('Finish the current set first');
     const number = this.nextSetNumber;
     if (!this.needsToss(number)) throw new DomainError(`There is no toss before set ${number}`);
@@ -361,18 +411,49 @@ export class MatchState {
   /** Confirm who starts where. The set itself starts at the first whistle (startSet). */
   #lineup(event) {
     if (this.winner) throw new DomainError('The match is finished');
+    if (this.decided) throw new DomainError(`Confirm the end of the ${this.decided.kind} first`);
     if (this.isLive) throw new DomainError('Finish the current set first');
     if (this.needsToss(this.nextSetNumber) && !this.toss) throw new DomainError('Do the toss first');
     const lineups = event.lineups;
     if (!lineups) throw new DomainError('A lineup is needed');
     SIDES.forEach((side) => this.#assertLineup(side, lineups[side]));
+    // A team must always have a captain on court: its captain in the lineup, or another player appointed.
+    // Asked for every team the lineup form covers (it sends `gameCaptains` with those teams); older records do not.
+    const appointed = event.gameCaptains ?? {};
+    for (const side of SIDES) {
+      if (!(side in appointed)) continue;
+      this.#assertCaptain(side, lineups[side], appointed[side]);
+    }
     this.pendingLineups = { home: [...lineups.home], away: [...lineups.away] };
+    this.pendingCaptains = { home: appointed.home ?? null, away: appointed.away ?? null };
     this.#log(event, `Lineup set for set ${this.nextSetNumber}`);
+  }
+
+  /** The team captain on court, or `gameCaptain` (a player on court, not the libero) when the captain is not in `lineup`. */
+  #assertCaptain(side, lineup, gameCaptain) {
+    const team = this.match.team(side);
+    if (team.captainId && lineup.includes(team.captainId)) return;
+    const name = this.#name(side);
+    if (!gameCaptain) throw new DomainError(`${name} must have a captain on court: put the captain in the lineup or appoint another player`);
+    if (!lineup.includes(gameCaptain)) throw new DomainError(`${name}: the captain on court must be one of the six players on court`);
+    if (team.player(gameCaptain)?.position === 'L') throw new DomainError(`${name}: a libero cannot be the captain`);
+  }
+
+  /** The captain on court for `side` in the running set: the team captain when playing, else the appointed player. */
+  captainOnCourt(side) {
+    const set = this.current;
+    if (!set) return null;
+    const lineup = set.lineups[side];
+    const { captainId } = this.match.team(side);
+    if (captainId && lineup.includes(captainId)) return captainId;
+    const appointed = set.gameCaptains?.[side] ?? null;
+    return appointed && lineup.includes(appointed) ? appointed : null;
   }
 
   /** The referee's first whistle: the match (or the next set) starts. */
   #startSet(event) {
     if (this.winner) throw new DomainError('The match is finished');
+    if (this.decided) throw new DomainError(`Confirm the end of the ${this.decided.kind} first`);
     if (this.isLive) throw new DomainError('Finish the current set first');
     // An explicit `serving` (older records) stands in for the toss.
     if (this.needsToss(this.nextSetNumber) && !this.toss && event.serving === undefined) {
@@ -411,11 +492,14 @@ export class MatchState {
       locked: { home: [], away: [] }, // done for the set: swapped in and back out
       formations: { ...this.formation }, // what each team played, kept up to date while the set runs
       replacing: { home: {}, away: {} }, // on-court substitute id -> the player they replaced
+      // appointed captains, used while the team captain is off court (the last ones stand until a new lineup appoints others)
+      gameCaptains: Object.fromEntries(SIDES.map((side) => [side, this.pendingCaptains[side] ?? previous?.gameCaptains?.[side] ?? null])),
       winner: null,
     };
     this.sets.push(set);
     this.toss = null;
     this.pendingLineups = null;
+    this.pendingCaptains = { home: null, away: null };
     if (this.clock.startedAt == null) this.clock.startedAt = event.t ?? null;
     this.#log(event, `Whistle: set ${set.number} starts, ${this.#name(serving)} serving`, set);
   }
@@ -446,6 +530,7 @@ export class MatchState {
       set.serving = side;
       set.lineups[side] = rotate(set.lineups[side]);
       set.rotations[side] += 1;
+      this.#ghostServes(set, event);
     }
     this.reasonTotals[side][reason] = (this.reasonTotals[side][reason] ?? 0) + 1;
     if (player) {
@@ -472,6 +557,100 @@ export class MatchState {
     }
   }
 
+  /**
+   * 5 player rule: a team whose ghost has just rotated into position 1 cannot serve. It loses the serve
+   * without a point for the other team, which rotates and serves (and may find its own ghost there).
+   */
+  #ghostServes(set, event) {
+    for (let guard = 0; guard < 12 && set.lineups[set.serving][0] === GHOST_ID; guard += 1) {
+      const lost = set.serving;
+      const gains = otherSide(lost);
+      set.serving = gains;
+      set.lineups[gains] = rotate(set.lineups[gains]);
+      set.rotations[gains] += 1;
+      this.#log({ ...event, type: 'ghostServe', side: lost }, `${this.#name(lost)}: the ghost is in position 1, serve lost (no point). ${this.#name(gains)} serve`, set);
+    }
+  }
+
+  /**
+   * 5 player rule: a player leaves for good (injury, say) and the team plays on with five. The ghost takes
+   * position 6 and the players shuffle one position clockwise to make room (see `withGhost`).
+   * `reason` is free text; `gameCaptain` is needed when the captain on court is the one who leaves.
+   */
+  #fivePlayers(event) {
+    const set = this.#liveSet();
+    const { side, outId, reason = '' } = event;
+    this.#assertSide(side);
+    if (!this.config.fivePlayerRule) throw new DomainError('The 5 player rule is not part of the rules of this match');
+    const team = this.match.team(side);
+    const lineup = set.lineups[side];
+    if (lineup.includes(GHOST_ID)) throw new DomainError(`${team.name} already play with five players: a team cannot go below five`);
+    if (!lineup.includes(outId) || !team.player(outId)) throw new DomainError('That player is not on court');
+    const leaving = team.player(outId);
+    const next = withGhost(lineup, outId);
+    let newCaptain;
+    if (this.captainOnCourt(side) === outId) {
+      if (event.gameCaptain === undefined) throw new DomainError(`${leaving.label} is the captain on court: appoint another captain`);
+      this.#assertCaptain(side, next, event.gameCaptain);
+      newCaptain = event.gameCaptain;
+    }
+    set.lineups[side] = next;
+    if (newCaptain !== undefined) set.gameCaptains[side] = newCaptain;
+    this.out[side].add(outId);
+    delete set.replacing[side][outId];
+    this.plans[side] = this.plans[side].filter((p) => p.outId !== outId && p.inId !== outId);
+    const text = `${this.#name(side)}: ${leaving.label} leaves${reason ? ` (${String(reason).trim()})` : ''}. Five players: the ghost takes position 6`;
+    this.#log(event, text, set);
+    const at = event.t ? clockTime(event.t) : '';
+    this.log.push({ id: `${event.id}-remark`, type: 'remark', t: event.t ?? null, set: set.number, side, text: `${at ? `${at}, ` : ''}score ${set.score.home}–${set.score.away}: ${text}.`, score: `${set.score.home}–${set.score.away}` });
+  }
+
+  /** The coach or captain signs the roster they handed in. The latest signature of a team is the one kept. */
+  #signRoster(event) {
+    const { side, signature } = event;
+    this.#assertSide(side);
+    if (signature === null) {
+      // the roster changed after it was signed: the signature no longer covers it
+      if (this.current) throw new DomainError('The match has started: rosters can no longer be changed');
+      this.rosterSignatures[side] = null;
+      this.#log(event, `${this.#name(side)}: roster changed, signature cleared`, null);
+      return;
+    }
+    if (typeof signature !== 'string' || !signature.startsWith('data:image/png;base64,') || signature.length > 80_000) {
+      throw new DomainError('The signature must be a small drawing');
+    }
+    this.rosterSignatures[side] = signature;
+    this.#log(event, `${this.#name(side)}: roster signed`, this.current);
+  }
+
+  /** One of the signatures after the match: the captains, the two referees and the scorer. Only once the match is over. */
+  #signMatch(event) {
+    const { signer, signature } = event;
+    if (!(signer in MATCH_SIGNERS)) throw new DomainError(`Unknown signer "${signer}"`);
+    if (!this.winner) throw new DomainError('The scoresheet is signed once the match is over');
+    if (typeof signature !== 'string' || !signature.startsWith('data:image/png;base64,') || signature.length > 80_000) {
+      throw new DomainError('The signature must be a small drawing');
+    }
+    this.matchSignatures[signer] = signature;
+    this.#log({ ...event, side: null }, `${MATCH_SIGNERS[signer]} signed the scoresheet`, this.current);
+  }
+
+  /**
+   * Take points off one team's score, for a fault found later (a rotation fault, say): only that
+   * team's points go, the other team keeps theirs. The rotation, serve and lineups stay as they are.
+   */
+  #removePoints(event) {
+    const set = this.#liveSet();
+    const { side, count, reason = 'rotation', note = '' } = event;
+    this.#assertSide(side);
+    if (!Number.isInteger(count) || count < 1) throw new DomainError('Choose how many points to remove');
+    if (count > set.score[side]) throw new DomainError(`${this.#name(side)} have only ${set.score[side]} points in this set`);
+    if (reason === 'other' && !String(note).trim()) throw new DomainError('Say why the points are removed');
+    set.score[side] -= count;
+    const why = reason === 'rotation' ? 'rotation fault' : String(note).trim() || 'other reason';
+    this.#log({ ...event, type: 'pointsRemoved' }, `${this.#name(side)}: ${count} point${count > 1 ? 's' : ''} removed (${why})`, set);
+  }
+
   #timeout(event) {
     const set = this.#liveSet();
     this.#assertSide(event.side);
@@ -495,7 +674,8 @@ export class MatchState {
     const lineup = set.lineups[side];
     const index = lineup.indexOf(outId);
     if (index < 0) throw new DomainError('That player is not on court');
-    if (!team.player(inId) || lineup.includes(inId)) {
+    if (outId === GHOST_ID) throw new DomainError('No one can replace the ghost: the team plays with five players');
+    if (!team.player(inId) || inId === GHOST_ID || lineup.includes(inId) || this.out[side].has(inId)) {
       throw new DomainError('Choose a player from the bench');
     }
     for (const id of [outId, inId]) {
@@ -513,7 +693,19 @@ export class MatchState {
         throw new DomainError(`${team.player(inId).label} can only return for ${team.player(partner[0]).label}`);
       }
     }
+    // The captain on court is leaving: the team needs a captain on court again. The forms always say who
+    // (`gameCaptain`); older records without it make the incoming player captain, unless a libero.
+    // The team captain coming back on court needs no appointment: he is the captain again.
+    const leavingCaptain = this.captainOnCourt(side) === outId && inId !== team.captainId;
+    let newCaptain = null;
+    if (leavingCaptain) {
+      if (event.gameCaptain !== undefined) {
+        this.#assertCaptain(side, lineup.map((id) => (id === outId ? inId : id)), event.gameCaptain);
+        newCaptain = event.gameCaptain;
+      } else if (team.player(inId)?.position !== 'L') newCaptain = inId;
+    }
     lineup[index] = inId;
+    if (leavingCaptain) set.gameCaptains[side] = newCaptain;
     set.subs[side] += 1;
     if (marks[outId]) {
       // the pair has swapped back: neither plays any further part in substitutions this set
@@ -549,19 +741,81 @@ export class MatchState {
     this.#log({ ...event, side: player ? event.side : null }, `Note${about}: ${event.text}`, this.current);
   }
 
-  /** Coach scouting mark: one graded touch (0 to 3) by one player. Never changes the score. */
+  /** A remark about the match (a delay, a protest, a ball change...): kept with the set it was made in, shown in the recaps and on the scoresheet. */
+  #remark(event) {
+    const text = String(event.text ?? '').trim();
+    if (!text) throw new DomainError('Write the remark first');
+    if (text.length > 500) throw new DomainError('A remark can have at most 500 characters');
+    this.#log({ ...event, text, side: null }, text, this.current);
+  }
+
+  /**
+   * A yellow card, a red card, or both, to a player or to the coach of a team. It is kept as a remark with
+   * the time, the set, the score, who it was for and why.
+   */
+  #sanction(event) {
+    const { kind, side, playerId = null } = event;
+    const reason = String(event.reason ?? '').trim();
+    if (!(kind in SANCTIONS)) throw new DomainError('Choose the card');
+    const rule = SANCTION_RULES[kind];
+    this.#assertSide(side);
+    const player = playerId ? this.match.team(side).player(playerId) : null;
+    if (playerId && !player) throw new DomainError('That player is not on that team');
+    if (!reason) throw new DomainError('Say why the card is given');
+    if (reason.length > 300) throw new DomainError('The reason can have at most 300 characters');
+    const set = this.current;
+    const at = clockTime(event.t ?? null);
+    const who = player ? `${this.#name(side)} ${player.label} (player)` : `${this.#name(side)} coach`;
+    const score = set ? `score ${this.#name('home')} ${set.score.home}–${set.score.away} ${this.#name('away')}` : 'before the match';
+    this.log.push({
+      id: event.id,
+      type: 'remark',
+      t: event.t ?? null,
+      set: set?.number ?? 0,
+      side,
+      short: `${SANCTIONS[kind]} for ${this.#name(side)} ${player ? `player ${player.label}` : 'coach'}`,
+      text: `${SANCTIONS[kind]} (${rule.term}, ${rule.sanction ? 'sanction' : 'no sanction'}): ${who}. ${reason}. Effect: ${rule.effect}${rule.sanction ? ' (noted only: nothing is changed in the score, serve or lineup)' : ''}. ${[at ? `At ${at}` : '', set ? `set ${set.number}` : '', score].filter(Boolean).join(', ')}.`,
+      score: set ? `${set.score.home}–${set.score.away}` : '',
+    });
+  }
+
+  /**
+   * What spectators follow besides the points: timeouts, substitutions, cards and remarks, oldest first,
+   * each with the set and the score when it happened. Of one set when `setNumber` is given.
+   */
+  incidents(setNumber = null) {
+    return this.log
+      .filter((e) => ['timeout', 'sub', 'remark'].includes(e.type) && e.set > 0 && (setNumber === null || e.set === setNumber))
+      .map((e) => ({ id: e.id, type: e.type, set: e.set, score: e.score, t: e.t, side: e.side, text: e.short ?? (e.type === 'remark' ? `Remark: ${e.text}` : e.text) }));
+  }
+
+  /** The remarks made so far, oldest first; of one set when `setNumber` is given. */
+  remarks(setNumber = null) {
+    return this.log.filter((e) => e.type === 'remark' && (setNumber === null || e.set === setNumber));
+  }
+
+  /**
+   * Coach scouting mark: one touch by one player at one of five levels (-2 to +2, see LEVELS). Never changes the score.
+   * Records from before the five levels carry `grade` 0 to 3, which is mapped onto the new scale.
+   */
   #scout(event) {
     const set = this.current;
     if (!set) throw new DomainError('Start a set first');
-    const { side, playerId, skill, grade } = event;
+    const { side, playerId, skill } = event;
     this.#assertSide(side);
     const player = this.match.team(side).player(playerId);
     if (!player) throw new DomainError('That player is not on this team');
     if (!(skill in SKILLS)) throw new DomainError(`Unknown skill "${skill}"`);
-    if (!Number.isInteger(grade) || grade < 0 || grade > 3) throw new DomainError('Grade must be 0 to 3');
-
-    this.scouting.push({ id: event.id, set: set.number, side, playerId, skill, grade });
-    this.#log(event, `${this.#name(side)}: ${SKILLS[skill]} ${grade} (${GRADES[grade]}) · ${player.label}`, set);
+    let level = event.level;
+    if (level === undefined && event.grade !== undefined) {
+      if (!Number.isInteger(event.grade) || event.grade < 0 || event.grade > 3) throw new DomainError('Grade must be 0 to 3');
+      level = LEGACY_GRADE_LEVEL[event.grade];
+    }
+    if (!Number.isInteger(level) || level < -2 || level > 2) throw new DomainError('The level must be -2, -1, 0, +1 or +2');
+    const info = LEVELS.find((l) => l.value === level);
+    this.scouting.push({ id: event.id, set: set.number, side, playerId, skill, level });
+    if (skill === 'serve' && side === set.serving) this.#serveScouted = true;
+    this.#log(event, `${this.#name(side)}: ${SKILLS[skill]} ${info.symbol} (${info.name}) · ${player.label}`, set);
   }
 
   /** Queue a substitution to make later with one tap. */
@@ -594,6 +848,17 @@ export class MatchState {
   // ---- helpers ----------------------------------------------------------
 
   /** Automatic set end: target with a winBy lead, or the cap if one is set. */
+  /** True while the live set is running and one more point would win it for `side`. */
+  needsOnePoint(side) {
+    const set = this.current;
+    if (!set || !this.isLive || set.winner || !this.config.isAutomatic) return false;
+    const target = this.config.targetFor(set.number);
+    const cap = this.config.capFor(set.number);
+    const next = set.score[side] + 1;
+    const theirs = set.score[otherSide(side)];
+    return (cap !== null && next >= cap) || (next >= target && next - theirs >= this.config.winBy);
+  }
+
   #checkSetEnd(set, side, event) {
     if (!this.config.isAutomatic) return; // open rules: the scorer ends sets
     const target = this.config.targetFor(set.number);
@@ -606,14 +871,27 @@ export class MatchState {
   }
 
   #finishSet(set, side, event) {
-    set.winner = side;
-    set.endedAt = event.t ?? null;
-    this.setsWon[side] += 1;
     const needed = this.config.setsToWin;
-    if (needed !== null && this.setsWon[side] >= needed) {
+    const deciding = needed !== null && this.setsWon[side] + 1 >= needed;
+    if (this.#confirmsSets) {
+      // Won on the court, but not recorded until the scorer confirms it.
+      this.decided = { kind: deciding ? 'match' : 'set', set: set.number, side, t: event.t ?? null };
+      return;
+    }
+    this.#completeSet(set, side, event.t ?? null, event);
+    if (!deciding) return;
+    if (this.#needsConfirmation) this.decided = { kind: 'match', set: set.number, side, t: event.t ?? null }; // the scorer ends the match
+    else {
       this.winner = side;
       this.clock.endedAt = event.t ?? null;
     }
+  }
+
+  /** Record a set as won: its winner, end time, the sets tally and the log line. */
+  #completeSet(set, side, t, event) {
+    set.winner = side;
+    set.endedAt = t;
+    this.setsWon[side] += 1;
     const result = `${set.score.home}–${set.score.away}`;
     this.log.push({
       id: event.id,
@@ -626,6 +904,38 @@ export class MatchState {
     });
   }
 
+  /** The scorer's record on automatic rules closes each set only when the scorer confirms it. */
+  get #confirmsSets() {
+    return this.match.meta?.confirmSets === true && this.config.isAutomatic;
+  }
+
+  /** The scorer's record on automatic rules ends the match only when the scorer confirms it. */
+  get #needsConfirmation() {
+    return this.match.meta?.confirmEnd === true && this.config.isAutomatic;
+  }
+
+  /** The scorer confirms what the last point decided: the set (recorded now) or the whole match. */
+  #confirmEnd(event) {
+    if (!this.decided) throw new DomainError('There is nothing to confirm');
+    const { kind, side, t, set: number } = this.decided;
+    const set = this.sets.find((x) => x.number === number);
+    if (!set.winner) this.#completeSet(set, side, t, event); // the set ends at the last point awarded
+    this.decided = null;
+    if (kind !== 'match') return;
+    this.winner = side;
+    this.clock.endedAt = t;
+    const { home, away } = this.setsWon;
+    this.log.push({
+      id: `${event.id}-match`,
+      type: 'matchEnd',
+      t: event.t ?? null,
+      set: number,
+      side,
+      text: `Match to ${this.#name(side)} (${home}–${away} in sets), confirmed`,
+      score: `${home}–${away}`,
+    });
+  }
+
   /** Manual: the scorer closes the live set; the leader takes it. */
   #endSet(event) {
     const set = this.#liveSet();
@@ -633,6 +943,55 @@ export class MatchState {
     const { home, away } = set.score;
     if (home === away) throw new DomainError('The score is level, so there is no set winner yet');
     this.#finishSet(set, home > away ? 'home' : 'away', event);
+  }
+
+  /**
+   * The set is stopped before it is won on the court: a team forfeits, the venue is not safe, or another reason.
+   * It is closed at once (no confirmation) and awarded to `awardedTo`, the score kept as played. `endMatch` ends the
+   * match with it; the match then goes to the team with more sets, or to `matchWinner` when the sets are level.
+   */
+  #endSetEarly(event) {
+    const set = this.#liveSet();
+    if (this.decided) throw new DomainError(`Confirm the end of the ${this.decided.kind} first`);
+    const { reason, note = '', awardedTo, endMatch = false } = event;
+    if (!(reason in EARLY_REASONS)) throw new DomainError('Choose why the set ends early');
+    this.#assertSide(awardedTo);
+    const detail = String(note ?? '').trim();
+    if (reason === 'other' && !detail) throw new DomainError('Say why the set ends early');
+    // what the sets tally will be, to settle the match before anything changes
+    const tally = { ...this.setsWon, [awardedTo]: this.setsWon[awardedTo] + 1 };
+    const needed = this.config.setsToWin;
+    const wonOutright = needed !== null && tally[awardedTo] >= needed;
+    let winner = null;
+    if (wonOutright) winner = awardedTo;
+    else if (endMatch) {
+      winner = tally.home === tally.away ? event.matchWinner : tally.home > tally.away ? 'home' : 'away';
+      if (!winner) throw new DomainError('The sets are level: choose who wins the match');
+      this.#assertSide(winner);
+    }
+    const t = event.t ?? null;
+    this.#completeSet(set, awardedTo, t, event);
+    set.early = { reason, note: detail };
+    const why = `${EARLY_REASONS[reason]}${detail ? `: ${detail}` : ''}`;
+    this.log.push({ id: `${event.id}-early`, type: 'setEndedEarly', t, set: set.number, side: awardedTo, text: `Set ${set.number} ended early (${why})`, score: `${set.score.home}–${set.score.away}` });
+    // an early end is always a remark too: when it happened, the score, why, and what it meant for the set and the match
+    const at = clockTime(t);
+    const score = `${this.#name('home')} ${set.score.home}–${set.score.away} ${this.#name('away')}`;
+    const outcome = `Set awarded to ${this.#name(awardedTo)}.${winner ? ` ${this.#name(winner)} win the match${endMatch && !wonOutright ? ' (match ended early too)' : ''}.` : ''}`;
+    this.log.push({ id: `${event.id}-remark`, type: 'remark', t, set: set.number, side: null, text: `Ended early${at ? ` at ${at}` : ''}, score ${score} (${why}). ${outcome}`, score: `${set.score.home}–${set.score.away}` });
+    if (!winner) return;
+    this.winner = winner;
+    this.clock.endedAt = t;
+    const early = endMatch && !wonOutright;
+    this.log.push({
+      id: `${event.id}-match`,
+      type: 'matchEnd',
+      t,
+      set: set.number,
+      side: winner,
+      text: `Match to ${this.#name(winner)} (${tally.home}–${tally.away} in sets)${early ? ', ended early' : ''}`,
+      score: `${tally.home}–${tally.away}`,
+    });
   }
 
   /** Manual: close the match between sets; the side with more sets wins. */
@@ -671,6 +1030,13 @@ export class MatchState {
       new Set(lineup).size === 6 &&
       lineup.every((id) => team.player(id));
     if (!valid) throw new DomainError(`${team.name} needs six different players on court`);
+    if (lineup.includes(GHOST_ID)) {
+      // five players: the ghost starts in position 6, and only where the rules allow it
+      if (!this.config.fivePlayerRule) throw new DomainError('The 5 player rule is not part of the rules of this match');
+      if (lineup[5] !== GHOST_ID) throw new DomainError(`${team.name}: with five players the ghost takes position 6`);
+    }
+    const gone = lineup.find((id) => this.out[side].has(id));
+    if (gone) throw new DomainError(`${team.player(gone).label} has left the match and cannot play`);
   }
 
   #name(side) {

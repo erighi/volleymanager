@@ -13,9 +13,20 @@ export class MatchRosterEditor extends Component {
   #group = `captain-${uid()}`;
   #rows;
 
-  /** Starts with `count` numbered players, the first one captain. */
-  constructor(count = 12) {
+  /** Starts with `count` numbered players, the first one captain; or with the players of `team` (their ids are kept). */
+  constructor(count = 12, team = null) {
     super();
+    if (team) {
+      this.#rows = team.players.map((p) => ({
+        key: uid(),
+        id: p.id,
+        number: String(p.number),
+        name: p.name,
+        libero: p.position === 'L',
+        captain: team.captainId === p.id,
+      }));
+      return;
+    }
     this.#rows = Array.from({ length: count }, (_, i) => ({
       key: uid(),
       number: String(i + 1),
@@ -29,11 +40,17 @@ export class MatchRosterEditor extends Component {
     return this.#rows
       .filter((r) => r.number.trim() || r.name.trim())
       .map((r) => ({
+        id: r.id,
         number: r.number.trim() === '' ? NaN : Number(r.number),
         name: r.name.trim(),
         position: r.libero ? 'L' : null,
         captain: r.captain,
       }));
+  }
+
+  /** "9 players + 1 libero": what the roster holds now. */
+  summary() {
+    return this.#count();
   }
 
   render() {

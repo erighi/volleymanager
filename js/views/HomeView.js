@@ -1,5 +1,9 @@
 import { h } from '../core/dom.js';
 import { View } from '../core/View.js';
+import { Tabs } from '../components/Tabs.js';
+import { originLabel } from '../models/OnlineIndex.js';
+import { Modal } from '../ui/Modal.js';
+import { Toast } from '../ui/Toast.js';
 
 /**
  * Role home: matches and tournaments. Shared layout; each role's subclass
@@ -11,6 +15,16 @@ export class HomeView extends View {
     this.own(this.matches.on('change', () => this.refresh())).own(
       ctx.tournaments.on('change', () => this.refresh()),
     );
+    if (ctx.online) this.own(ctx.online.on('change', () => this.refresh()));
+  }
+
+  /** 'local' (this device's own matches and tournaments) or 'online' (linked to the server). Remembered on the device. */
+  get tab() {
+    return this.ctx.store.read('vk.homeTab', 'local') === 'online' ? 'online' : 'local';
+  }
+
+  set tab(value) {
+    this.ctx.store.write('vk.homeTab', value);
   }
 
   // ---- hooks ------------------------------------------------------------
@@ -38,11 +52,17 @@ export class HomeView extends View {
 
   render() {
     const { role } = this;
-    const matches = this.matches
-      .all()
-      .filter((m) => !m.tournamentId)
-      .sort((a, b) => b.createdAt - a.createdAt);
-    const tournaments = this.ctx.tournaments.all().sort((a, b) => b.createdAt - a.createdAt);
+    const newest = (a, b) => b.createdAt - a.createdAt;
+    const allMatches = this.matches.all().filter((m) => !m.tournamentId).sort(newest);
+    const allTournaments = this.ctx.tournaments.all().sort(newest);
+    // Local items are the device's own and sync never touches them; online ones come from or go to the server.
+    const split = (kind, items) => (this.ctx.online ? this.ctx.online.split(kind, items) : { local: items, online: [] });
+    const m = split('match', allMatches);
+    const t = split('tournament', allTournaments);
+    const online = this.tab === 'online';
+    const matches = online ? m.online : m.local;
+    const tournaments = online ? t.online : t.local;
+    const counts = { local: m.local.length + t.local.length, online: m.online.length + t.online.length };
 
     return h(
       'main',
@@ -65,9 +85,83 @@ export class HomeView extends View {
         ),
       ),
       this.#manage(matches, tournaments),
-      this.#actions(),
-      this.#section('Matches', matches.map((m) => this.#matchCard(m)), 'No matches yet.', 'matches'),
-      this.#section('Tournaments', tournaments.map((t) => this.#tournamentCard(t)), 'No tournaments yet.', 'tournaments'),
+      this.ctx.online
+        ? new Tabs({
+            tabs: [
+              { id: 'local', label: `On this device (${counts.local})` },
+              { id: 'online', label: `Online (${counts.online})` },
+            ],
+            active: this.tab,
+            onChange: (id) => {
+              this.tab = id;
+              this.refresh();
+            },
+          }).render()
+        : null,
+      online ? this.#onlineStatus() : this.#actions(),
+      online ? this.#grouped('Matches', 'match', matches, (x) => this.#matchCard(x, true), 'matches') : this.#section('Matches', matches.map((x) => this.#matchCard(x, false)), 'No matches yet.', 'matches'),
+      online ? this.#grouped('Tournaments', 'tournament', tournaments, (x) => this.#tournamentCard(x, true), 'tournaments') : this.#section('Tournaments', tournaments.map((x) => this.#tournamentCard(x, false)), 'No tournaments yet.', 'tournaments'),
+    );
+  }
+
+  /**
+   * Local item -> online. Asks where it belongs, because personal and club items are never mixed: Personal, or the club or
+   * association registered on the organizer account. The names and numbers of the roster are stored on the server.
+   */
+  #publish(kind, id, name) {
+    const club = this.ctx.backend?.profile?.club ?? null;
+    const go = async (scope, close) => {
+      close();
+      const { backendSchedule, online } = this.ctx;
+      online.mark(kind, id, { as: 'owner', club: scope });
+      try {
+        await backendSchedule.sync();
+        Toast.show(`Published${scope ? ` under ${scope}` : ' as personal'}. Find it on the Online tab.`);
+      } catch (error) {
+        online.forget(kind, id); // it did not leave the device: it stays local
+        Toast.error(error.message);
+      }
+    };
+    Modal.open(`Publish ${name} online`, (close) =>
+      h(
+        'div',
+        { class: 'flex col gap-3' },
+        h('span', { class: 'text-sm' }, 'Its teams, player names and numbers and the schedule are stored on the server and shown to the people you assign. You choose where it belongs now; this cannot be changed later.'),
+        h('button', { class: 'btn btn-side', onClick: () => go(null, close) }, 'Personal'),
+        club ? h('button', { class: 'btn btn-side', onClick: () => go(club, close) }, `Club · ${club}`) : h('span', { class: 'text-xs text-muted' }, 'To publish for a club or association, register it on your organizer account.'),
+        h('button', { class: 'btn btn-ghost', onClick: close }, 'Cancel'),
+      ),
+    );
+  }
+
+  /** Whether this device may publish: signed in as someone who can write online data. */
+  get canPublish() {
+    const { backend } = this.ctx;
+    return Boolean(backend?.canSync && !backend.readOnly && !this.role.follows);
+  }
+
+  /** What the Online tab is, whether this device is signed in, and a way to refresh it. */
+  #onlineStatus() {
+    const { backend, backendSchedule } = this.ctx;
+    const profile = backend?.profile;
+    const refresh = h('button', { class: 'btn btn-side btn-sm', onClick: async () => {
+      refresh.disabled = true;
+      try {
+        await backend.refreshProfile();
+        const { pulled, pushed } = await backendSchedule.sync();
+        const n = (o) => o.tournaments + o.matches;
+        Toast.show(n(pulled) || n(pushed) ? `Online: ${n(pulled)} received, ${n(pushed)} sent` : 'Online list is up to date');
+      } catch (error) {
+        Toast.error(error.message);
+      } finally {
+        refresh.disabled = false;
+      }
+    } }, 'Refresh');
+    return h(
+      'section',
+      { class: 'card flex col gap-2', 'aria-label': 'Online' },
+      h('span', { class: 'text-sm' }, profile ? 'Your published matches and tournaments (personal and each club apart), those an organizer assigned to you, and matches you watch by link. What is on the other tab stays on this device and is never changed by sync.' : 'Online matches and tournaments are shared by an organizer. Sign in under Settings > Live sync to see yours. Your local ones are on the other tab.'),
+      profile ? refresh : h('a', { class: 'btn btn-sm', href: this.role.href('settings') }, 'Open settings'),
     );
   }
 
@@ -110,6 +204,19 @@ export class HomeView extends View {
     return actions.length ? h('div', { class: 'grid cols-2 gap-3' }, ...actions) : null;
   }
 
+  /** Online items in their own groups: Personal, one group per club, Assigned to you, Watching. Never merged. */
+  #grouped(title, kind, items, card, id) {
+    const groups = this.ctx.online.groups(kind, items);
+    return h(
+      'section',
+      { class: 'flex col gap-3', id },
+      h('h2', { class: 'text-sm upper text-muted bold' }, title),
+      groups.length
+        ? groups.map((g) => h('div', { class: 'flex col gap-2', role: 'group', 'aria-label': g.title }, h('h3', { class: 'text-xs bold text-side' }, g.title), ...g.items.map(card)))
+        : h('p', { class: 'text-sm text-muted' }, `No online ${title.toLowerCase()} yet.`),
+    );
+  }
+
   #section(title, cards, empty, id) {
     return h(
       'section',
@@ -119,7 +226,7 @@ export class HomeView extends View {
     );
   }
 
-  #matchCard(match) {
+  #matchCard(match, online = false) {
     const { state } = match;
     const started = Boolean(state.current);
     const status =
@@ -143,6 +250,7 @@ export class HomeView extends View {
           { class: 'flex justify-between items-center gap-2' },
           h('span', { class: 'bold truncate' }, match.title),
           status,
+          online ? h('span', { class: 'chip' }, originLabel(this.ctx.online.get('match', match.id))) : null,
         ),
         match.details.line ? h('span', { class: 'text-xs text-muted truncate' }, match.details.line) : null,
         h(
@@ -155,7 +263,10 @@ export class HomeView extends View {
         'div',
         { class: 'flex gap-2' },
         h('a', { class: 'btn btn-side btn-sm grow', href: this.role.href('match', match.id) }, this.openLabel),
-        this.canDeleteMatch &&
+        this.canPublish && !online && !state.current
+          ? h('button', { class: 'btn btn-sm', onClick: () => this.#publish('match', match.id, match.title) }, 'Publish online')
+          : null,
+        this.canDeleteMatch && !online &&
           h(
             'button',
             {
@@ -171,7 +282,7 @@ export class HomeView extends View {
     );
   }
 
-  #tournamentCard(tournament) {
+  #tournamentCard(tournament, online = false) {
     const started = tournament.fixtures.filter((f) => f.matchId).length;
     return h(
       'article',
@@ -179,14 +290,20 @@ export class HomeView extends View {
       h(
         'a',
         { class: 'flex col gap-1', href: this.role.href('tournament', tournament.id) },
-        h('span', { class: 'bold' }, tournament.name),
+        h(
+          'div',
+          { class: 'flex items-center justify-between gap-2' },
+          h('span', { class: 'bold truncate' }, tournament.name),
+          online ? h('span', { class: 'chip' }, originLabel(this.ctx.online.get('tournament', tournament.id))) : null,
+        ),
         h(
           'span',
           { class: 'text-sm text-muted' },
           `${tournament.teams.length} teams · ${started}/${tournament.fixtures.length} matches started`,
         ),
       ),
-      this.canDeleteMatch
+      this.canPublish && !online ? h('button', { class: 'btn btn-sm self-center', onClick: () => this.#publish('tournament', tournament.id, tournament.name) }, 'Publish online') : null,
+      this.canDeleteMatch && !online
         ? h(
             'button',
             {

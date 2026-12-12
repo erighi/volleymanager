@@ -757,3 +757,362 @@ test('older toss and set records without sides still replay (home on the left)',
   assert.equal(match.state.current.serving, 'home');
   assert.equal(match.state.leftSide, 'home');
 });
+
+test('match details carry the organizer (name and a small logo), match type, number and court', () => {
+  const logo = 'data:image/png;base64,iVBORw0KGgo=';
+  const details = new MatchDetails({ organizer: ' County League ', organizerLogo: logo, matchType: 'Semi-final', matchNumber: 12, court: '3' });
+  assert.equal(details.organizer, 'County League');
+  assert.equal(details.matchNumber, '12');
+  assert.equal(details.isEmpty, false);
+  assert.deepEqual(MatchDetails.fromJSON(JSON.parse(JSON.stringify(details))).toJSON(), details.toJSON());
+  assert.equal(new MatchDetails().organizerLogo, '');
+  assert.throws(() => new MatchDetails({ organizerLogo: 'https://example.com/x.png' }), /small image/);
+  assert.throws(() => new MatchDetails({ organizerLogo: `data:image/png;base64,${'A'.repeat(200_000)}` }), /small image/);
+});
+
+test('a tournament keeps its organizer and logo through save and load', () => {
+  const logo = 'data:image/png;base64,iVBORw0KGgo=';
+  const t = Tournament.create({ name: 'Cup', teamNames: ['A', 'B'], config: new MatchConfig({ bestOf: 3 }), organizer: 'League', organizerLogo: logo });
+  const back = Tournament.fromJSON(JSON.parse(JSON.stringify(t)));
+  assert.equal(back.organizer, 'League');
+  assert.equal(back.organizerLogo, logo);
+});
+
+test('scorer: the match ends when the scorer confirms it, not at the last point', () => {
+  const config = new MatchConfig({ bestOf: 1, setPoints: 5, winBy: 1 });
+  const match = begin(Match.create({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role: 'scorer' }));
+  points(match, 'home', 4);
+  assert.equal(match.state.status, 'live');
+  points(match, 'home', 1);
+  const { state } = match;
+  assert.equal(state.status, 'awaiting_end', 'the last point decides the match but does not end it');
+  assert.equal(state.phase, 'confirm');
+  assert.equal(state.winner, null);
+  assert.equal(state.decided.side, 'home');
+  assert.equal(state.breadcrumbs().at(-1).kind, 'end', 'the trail already points at the end');
+  assert.throws(() => match.record('point', { side: 'away' }), DomainError, 'no more points');
+  assert.throws(() => match.record('toss', { winner: 'home', serving: 'home', left: 'home' }), /Confirm the end/);
+  const lastPointAt = match.events.at(-1).t;
+  match.record('confirmEnd');
+  assert.equal(match.state.status, 'finished');
+  assert.equal(match.state.winner, 'home');
+  assert.equal(match.state.clock.endedAt, lastPointAt, 'the end time is the last point awarded');
+  assert.throws(() => match.record('confirmEnd'), /nothing to confirm/);
+  match.undo(); // takes back the confirmation, not the point
+  assert.equal(match.state.status, 'awaiting_end');
+  match.undo(); // the last point: the set is live again
+  assert.equal(match.state.status, 'live');
+});
+
+test('other roles and older records still end the match by themselves', () => {
+  const config = new MatchConfig({ bestOf: 1, setPoints: 5, winBy: 1 });
+  for (const role of ['coach', null]) {
+    const match = begin(Match.create({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role }));
+    points(match, 'home', 5);
+    assert.equal(match.state.status, 'finished');
+  }
+  const old = begin(new Match({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role: 'scorer', meta: {} }));
+  points(old, 'home', 5);
+  assert.equal(old.state.status, 'finished', 'a scorer match saved before this rule keeps ending by itself');
+});
+
+test('scorer: a set is recorded only when the scorer confirms it', () => {
+  const config = new MatchConfig({ bestOf: 3, setPoints: 5, winBy: 1 });
+  const match = begin(Match.create({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role: 'scorer' }));
+  points(match, 'home', 5);
+  const { state } = match;
+  assert.equal(state.status, 'awaiting_end');
+  assert.equal(state.decided.kind, 'set');
+  assert.equal(state.current.winner, null, 'the set is not recorded yet');
+  assert.deepEqual(state.setsWon, { home: 0, away: 0 });
+  assert.equal(state.phase, 'set', 'the trail stays on the set');
+  assert.throws(() => match.record('point', { side: 'away' }), DomainError);
+  assert.throws(() => match.record('startSet'), /Confirm the end of the set/);
+  const pending = state.setRecap(1);
+  assert.equal(pending.winner, 'home', 'the recap already shows who took it');
+  assert.equal(pending.score.home, 5);
+  const lastPointAt = match.events.at(-1).t;
+  match.record('confirmEnd');
+  assert.equal(match.state.status, 'between_sets');
+  assert.equal(match.state.current.winner, 'home');
+  assert.equal(match.state.current.endedAt, lastPointAt, 'the set ends at the last point awarded');
+  assert.deepEqual(match.state.setsWon, { home: 1, away: 0 });
+  assert.equal(match.state.log.filter((e) => e.type === 'setEnd').length, 1);
+  advance(match);
+  points(match, 'away', 5);
+  assert.equal(match.state.decided.kind, 'set', 'set 2 also waits');
+  match.undo();
+  assert.equal(match.state.status, 'live');
+});
+
+test('a scorer match saved with only the match confirmation still closes its sets by itself', () => {
+  const config = new MatchConfig({ bestOf: 3, setPoints: 5, winBy: 1 });
+  const match = begin(new Match({ config, home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role: 'scorer', meta: { confirmEnd: true } }));
+  points(match, 'home', 5);
+  assert.equal(match.state.status, 'between_sets');
+  advance(match);
+  points(match, 'home', 5);
+  assert.equal(match.state.status, 'awaiting_end');
+  assert.equal(match.state.decided.kind, 'match');
+});
+
+test('a team must always have a captain on court: the captain in the lineup, or another player appointed', () => {
+  const home = Team.withDefaultRoster('Home');
+  home.captainId = home.players[0].id; // player 1 starts by default
+  const away = Team.withDefaultRoster('Away');
+  away.captainId = away.players[0].id;
+  const make = () => {
+    const match = Match.create({ config: new MatchConfig(), home, away });
+    match.record('toss', { winner: 'home', serving: 'home', left: 'home' });
+    return match;
+  };
+  const bench = (team) => team.players.filter((p) => !team.defaultLineup().includes(p.id));
+  const lineup = (team, outId, inId) => team.defaultLineup().map((id) => (id === outId ? inId : id));
+
+  // the captain is in the lineup: nobody to appoint
+  let match = make();
+  const defaults = { home: home.defaultLineup(), away: away.defaultLineup() };
+  assert.doesNotThrow(() => match.record('lineup', { lineups: defaults, gameCaptains: { home: null, away: null } }));
+  match.record('startSet');
+  assert.equal(match.state.captainOnCourt('home'), home.captainId);
+
+  // the captain sits out: a captain must be appointed, among the six on court
+  match = make();
+  const without = { home: lineup(home, home.captainId, bench(home)[0].id), away: defaults.away };
+  assert.throws(() => match.record('lineup', { lineups: without, gameCaptains: { home: null, away: null } }), /Home must have a captain on court/);
+  assert.throws(() => match.record('lineup', { lineups: without, gameCaptains: { home: bench(home)[1].id, away: null } }), /one of the six players on court/);
+  const appointed = without.home[2];
+  match.record('lineup', { lineups: without, gameCaptains: { home: appointed, away: null } });
+  match.record('startSet');
+  assert.equal(match.state.captainOnCourt('home'), appointed);
+  assert.equal(match.state.captainOnCourt('away'), away.captainId);
+
+  // the captain on court leaves: the coach says who is captain now
+  const incoming = bench(home)[0].id;
+  assert.throws(() => match.record('sub', { side: 'home', outId: appointed, inId: bench(home)[1].id, gameCaptain: bench(home)[2].id }), /one of the six players on court/);
+  match.record('sub', { side: 'home', outId: appointed, inId: bench(home)[1].id, gameCaptain: without.home[0] });
+  assert.equal(match.state.captainOnCourt('home'), without.home[0]);
+
+  // the team captain coming back is the captain on court again
+  match = make();
+  match.record('lineup', { lineups: defaults });
+  match.record('startSet');
+  assert.equal(match.state.captainOnCourt('home'), home.captainId);
+  match.record('sub', { side: 'home', outId: home.captainId, inId: incoming, gameCaptain: defaults.home[3] });
+  assert.equal(match.state.captainOnCourt('home'), defaults.home[3]);
+  match.record('sub', { side: 'home', outId: incoming, inId: home.captainId });
+  assert.equal(match.state.captainOnCourt('home'), home.captainId);
+
+  // the appointed captain leaves for the team captain: nobody to appoint, the captain takes the role back
+  match = make();
+  match.record('lineup', { lineups: defaults });
+  match.record('startSet');
+  match.record('sub', { side: 'home', outId: home.captainId, inId: incoming, gameCaptain: incoming });
+  assert.equal(match.state.captainOnCourt('home'), incoming);
+  assert.doesNotThrow(() => match.record('sub', { side: 'home', outId: incoming, inId: home.captainId }));
+  assert.equal(match.state.skipped.length, 0);
+  assert.equal(match.state.captainOnCourt('home'), home.captainId);
+
+  // records saved before the rule had no appointment: they are still accepted, the incoming player takes over
+  match = make();
+  match.record('lineup', { lineups: without });
+  match.record('startSet');
+  assert.equal(match.state.skipped.length, 0);
+  match = make();
+  match.record('lineup', { lineups: defaults });
+  match.record('startSet');
+  match.record('sub', { side: 'home', outId: home.captainId, inId: incoming });
+  assert.equal(match.state.captainOnCourt('home'), incoming);
+});
+
+test('a set can be ended early: forfeit, safety or another reason, with the match ended too if wanted', () => {
+  const rules = new MatchConfig({ bestOf: 3 });
+  const live = () => newMatch(rules);
+
+  // a forfeit: the set goes to the other team, the score stays as played, the match goes on
+  let match = live();
+  points(match, 'home', 5);
+  points(match, 'away', 3);
+  match.record('endSetEarly', { reason: 'forfeit', awardedTo: 'away', note: 'Home left the court' });
+  assert.equal(match.state.status, 'between_sets');
+  assert.deepEqual(match.state.setsWon, { home: 0, away: 1 });
+  const set = match.state.sets[0];
+  assert.equal(set.winner, 'away');
+  assert.deepEqual(set.score, { home: 5, away: 3 });
+  assert.deepEqual(set.early, { reason: 'forfeit', note: 'Home left the court' });
+  assert.ok(match.state.log.some((e) => e.type === 'setEndedEarly' && /Forfeit: Home left the court/.test(e.text)));
+  // an early end is also a remark, with its time, the score and the reason
+  const [remark] = match.state.remarks(1);
+  assert.match(remark.text, /^Ended early at \d\d:\d\d, score Home 5–3 Away \(Forfeit: Home left the court\)\. Set awarded to Away\.$/);
+  assert.equal(remark.set, 1);
+  assert.equal(match.state.winner, null);
+
+  // reasons: one of the three, and "other" needs words; a set that is not live cannot be ended
+  match = live();
+  assert.throws(() => match.record('endSetEarly', { reason: 'rain', awardedTo: 'home' }), /why the set ends early/);
+  assert.throws(() => match.record('endSetEarly', { reason: 'other', awardedTo: 'home' }), /Say why/);
+  assert.throws(() => match.record('endSetEarly', { reason: 'safety', awardedTo: 'north' }), /Unknown side/);
+  match.record('endSetEarly', { reason: 'safety', awardedTo: 'home' });
+  assert.throws(() => match.record('endSetEarly', { reason: 'safety', awardedTo: 'home' }), /no set in progress/);
+
+  // ending the match with it: the team ahead in sets wins; level sets need a choice
+  match = live();
+  match.record('endSetEarly', { reason: 'safety', awardedTo: 'home', endMatch: true });
+  assert.equal(match.state.status, 'finished');
+  assert.equal(match.state.winner, 'home');
+  assert.ok(match.state.log.some((e) => e.type === 'matchEnd' && /ended early/.test(e.text)));
+  match = live();
+  match.record('endSetEarly', { reason: 'safety', awardedTo: 'home' });
+  advance(match);
+  match.record('endSetEarly', { reason: 'forfeit', awardedTo: 'away', endMatch: true, matchWinner: 'away' });
+  assert.equal(match.state.winner, 'away');
+  match = live();
+  match.record('endSetEarly', { reason: 'safety', awardedTo: 'home' });
+  advance(match);
+  assert.throws(() => match.record('endSetEarly', { reason: 'forfeit', awardedTo: 'away', endMatch: true }), /choose who wins the match/);
+  assert.equal(match.state.status, 'live', 'a rejected event changes nothing');
+
+  // a set that gives a team the sets it needs ends the match by itself
+  match = live();
+  match.record('endSetEarly', { reason: 'forfeit', awardedTo: 'home' });
+  advance(match);
+  match.record('endSetEarly', { reason: 'forfeit', awardedTo: 'home' });
+  assert.equal(match.state.winner, 'home');
+  match.undo();
+  assert.equal(match.state.winner, null);
+  assert.equal(match.state.status, 'live');
+});
+
+test('points can be removed from one team only, without undoing the rest', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 4);
+  points(match, 'away', 3);
+  const { serving, rotations } = match.state.current;
+  match.record('removePoints', { side: 'home', count: 2, reason: 'rotation' });
+  const set = match.state.current;
+  assert.deepEqual(set.score, { home: 2, away: 3 });
+  assert.equal(set.serving, serving);
+  assert.deepEqual(set.rotations, rotations);
+  assert.ok(match.state.log.some((e) => e.type === 'pointsRemoved' && /2 points removed \(rotation fault\)/.test(e.text)));
+  assert.throws(() => match.record('removePoints', { side: 'home', count: 3 }), /only 2 points/);
+  assert.throws(() => match.record('removePoints', { side: 'home', count: 0 }), /how many/);
+  assert.throws(() => match.record('removePoints', { side: 'home', count: 1, reason: 'other' }), /Say why/);
+  match.undo();
+  assert.deepEqual(match.state.current.score, { home: 4, away: 3 });
+});
+
+test('needsOnePoint tells when a team is one point from the set', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 23);
+  assert.equal(match.state.needsOnePoint('home'), false); // 24 would not be enough? 23+1=24 < 25
+  points(match, 'home', 1);
+  assert.equal(match.state.needsOnePoint('home'), true);
+  assert.equal(match.state.needsOnePoint('away'), false);
+});
+
+test('a roster signature is kept per team, the latest one wins, and it must be a small PNG', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  const png = 'data:image/png;base64,AAAA';
+  assert.equal(match.state.rosterSignatures.home, null);
+  match.record('signRoster', { side: 'home', signature: png });
+  match.record('signRoster', { side: 'home', signature: png + 'B' });
+  assert.equal(match.state.rosterSignatures.home, png + 'B');
+  assert.equal(match.state.rosterSignatures.away, null);
+  assert.throws(() => match.record('signRoster', { side: 'home', signature: 'http://x' }), /small drawing/);
+  assert.throws(() => match.record('signRoster', { side: 'north', signature: png }), /Unknown side/);
+  match.undo();
+  assert.equal(match.state.rosterSignatures.home, png);
+});
+
+test('the scoresheet is signed after the match by the captains, the referees and the scorer', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 1 }));
+  const png = 'data:image/png;base64,AAAA';
+  assert.throws(() => match.record('signMatch', { signer: 'scorer', signature: png }), /once the match is over/);
+  points(match, 'home', 25);
+  if (match.state.decided) match.record('confirmEnd');
+  assert.ok(match.state.winner, 'the match is over');
+  for (const signer of ['captainHome', 'captainAway', 'referee1', 'referee2', 'scorer']) match.record('signMatch', { signer, signature: png });
+  assert.equal(match.state.matchSignatures.referee2, png);
+  assert.throws(() => match.record('signMatch', { signer: 'coach', signature: png }), /Unknown signer/);
+  assert.throws(() => match.record('signMatch', { signer: 'scorer', signature: 'x' }), /small drawing/);
+});
+
+test('remarks are kept with the set they were made in', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  match.record('remark', { text: '  Ball changed  ' });
+  points(match, 'home', 3);
+  match.record('remark', { text: 'Protest lodged' });
+  assert.deepEqual(match.state.remarks().map((e) => [e.set, e.text]), [[1, 'Ball changed'], [1, 'Protest lodged']]);
+  assert.equal(match.state.remarks(2).length, 0);
+  assert.throws(() => match.record('remark', { text: '   ' }), /Write the remark/);
+  assert.throws(() => match.record('remark', { text: 'x'.repeat(501) }), /500/);
+});
+
+test('a roster can be changed until the match starts, then never; a changed roster loses its signature', () => {
+  const match = Match.create({ config: new MatchConfig(), home: Team.withDefaultRoster('Home'), away: Team.withDefaultRoster('Away'), role: 'scorer' });
+  const repo = new Repository(new JsonStore(new MemoryStorage()), 'vk.test', Match);
+  const entries = (team, edit = (e) => e) => team.players.map((p) => edit({ id: p.id, number: p.number, name: p.name, position: p.position, captain: team.captainId === p.id }));
+  const ctrl = new MatchController(match, { save() {}, saveInfo() {} });
+  const png = 'data:image/png;base64,AAAA';
+  assert.ok(ctrl.signRoster('home', png));
+  // rename a player: the roster changed, so the signature goes
+  assert.ok(ctrl.updateRoster('home', entries(match.home, (e) => (e.number === 2 ? { ...e, name: 'Zed' } : e))));
+  assert.equal(match.home.players[1].name, 'Zed');
+  assert.equal(match.state.rosterSignatures.home, null);
+  // saved again with no change: nothing to sign again
+  ctrl.signRoster('home', png);
+  assert.ok(ctrl.updateRoster('home', entries(match.home)));
+  assert.equal(match.state.rosterSignatures.home, png);
+  // checks still apply
+  assert.equal(ctrl.updateRoster('home', entries(match.home).slice(0, 3)), false);
+  // the first whistle: no more changes
+  match.record('toss', { winner: 'home', choice: 'serve', other: 'left', serving: 'home', left: 'home' });
+  match.record('lineup', { lineups: { home: match.home.defaultLineup(), away: match.away.defaultLineup() }, gameCaptains: {} });
+  match.record('startSet');
+  assert.equal(ctrl.updateRoster('home', entries(match.home)), false);
+  assert.throws(() => match.replaceRoster('home', match.home.players, match.home.captainId), /rosters can no longer be changed/);
+});
+
+test('cards are kept as remarks with the time, set, score, who and why', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 4);
+  points(match, 'away', 2);
+  const player = match.home.players[3];
+  match.record('sanction', { kind: 'yellow', side: 'home', playerId: player.id, reason: 'Delaying the game' });
+  match.record('sanction', { kind: 'yellowRed', side: 'away', reason: 'Protesting' });
+  const [first, second] = match.state.remarks(1);
+  assert.match(first.text, /^Yellow card \(Warning, no sanction\): Home #4 \(player\)\. Delaying the game\. Effect: formal notice, no point lost\. At \d\d:\d\d, set 1, score Home 4–2 Away\.$/);
+  assert.match(second.text, /^Red and yellow cards together \(Expulsion, sanction\): Away coach\. Protesting\. Effect: out for the rest of the set \(noted only: nothing is changed in the score, serve or lineup\)\. At \d\d:\d\d, set 1, score Home 4–2 Away\.$/);
+  // the cards change nothing in the match
+  assert.deepEqual({ ...match.state.current.score }, { home: 4, away: 2 });
+  match.record('sanction', { kind: 'red', side: 'home', reason: 'Insult' });
+  match.record('sanction', { kind: 'disqualification', side: 'away', playerId: match.away.players[1].id, reason: 'Aggression' });
+  const [, , penalty, dq] = match.state.remarks(1);
+  assert.match(penalty.text, /^Red card \(Penalty, sanction\): Home coach\. Insult\. Effect: point and serve to the opponent \(noted only/);
+  assert.match(dq.text, /^Red and yellow cards apart \(Disqualification, sanction\): Away #2 \(player\)\. Aggression\. Effect: out for the rest of the match \(noted only/);
+  assert.deepEqual({ ...match.state.current.score }, { home: 4, away: 2 });
+  assert.equal(match.state.current.serving, 'away');
+  assert.throws(() => match.record('sanction', { kind: 'yellow', side: 'home', reason: '  ' }), /Say why/);
+  assert.throws(() => match.record('sanction', { kind: 'blue', side: 'home', reason: 'x' }), /Choose the card/);
+  assert.throws(() => match.record('sanction', { kind: 'red', side: 'home', playerId: match.away.players[0].id, reason: 'x' }), /not on that team/);
+});
+
+test('incidents list timeouts, substitutions and cards with set and score, for spectators', () => {
+  const match = newMatch(new MatchConfig({ bestOf: 3 }));
+  points(match, 'home', 15);
+  points(match, 'away', 15);
+  match.record('timeout', { side: 'away' });
+  const player = match.home.players[3];
+  match.record('sanction', { kind: 'yellow', side: 'home', playerId: player.id, reason: 'Delaying' });
+  match.record('sanction', { kind: 'red', side: 'away', reason: 'Rude' });
+  match.record('remark', { text: 'Ball changed' });
+  match.record('note', { text: 'private coach note' });
+  const list = match.state.incidents();
+  assert.deepEqual(list.map((i) => i.type), ['timeout', 'remark', 'remark', 'remark']);
+  assert.equal(list[0].score, '15–15');
+  assert.equal(list[0].set, 1);
+  assert.equal(list[1].text, `Yellow card for Home player ${player.label}`);
+  assert.equal(list[2].text, 'Red card for Away coach');
+  assert.equal(list[3].text, 'Remark: Ball changed');
+  assert.equal(match.state.incidents(2).length, 0);
+});

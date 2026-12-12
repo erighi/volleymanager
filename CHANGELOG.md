@@ -2,6 +2,332 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.110.0
+
+- Live sync through Supabase (optional; the app still works fully offline). Settings has a new "Live sync" section: project URL, public anon key, sign in with an emailed code (invited users only), "Sync now".
+- Scorer: events go to the official log on the server in order, in the background. Offline they wait on the device; the match screen shows "n events not sent yet", or why the server refused them. Share live link makes a spectator link and QR code.
+- Coach: reads the official log live and keeps its own scouting log on the server (own team only).
+- Spectator: opening a link (#/watch/<token>) joins the match with no account; only public events are delivered, live.
+- Scorer takeover: an admin reassigns the match; the new device opens it, replays the log and continues; the old device is told it is no longer the scorer and keeps its unsent events.
+- Schedule (tournaments, planned matches) can sync through the server as well as Drive. A coach only receives it.
+- Home screens (scorer, coach, spectator) have two tabs: **On this device** and **Online**. Local matches and tournaments stay as they are and are never sent anywhere. The Online tab holds what an organizer shared with you, what you published and what you watch by link, each labelled; it has a Refresh button and, when not signed in, a pointer to Settings.
+- Publishing is explicit: "Publish online" on a local match (not yet started) or tournament, with a confirmation that names and numbers are stored on the server. Only published items are sent by the online schedule sync; if publishing fails the item stays local.
+- The Online tab keeps things apart: **Personal**, one group per **Club**, **Assigned to you** and **Watching**. Where a published item belongs (personal or the club registered on the organizer account) is chosen when publishing and cannot change afterwards; the server checks the club is yours.
+- Coach teams: a coach assigned to a team in an online match can use the team of the same name from their own library (same players, same stats), add it from the match's players if they have none, or copy a request asking the organizer to correct the name. Names are compared without case, accents or spacing. The link is kept in the coach's own record, so the shared match info is untouched; it can only be set before the coach records anything.
+- Lineup: the pie is empty at the first set, so every player is placed on purpose (Confirm stays disabled until all six slices are filled; Suggest lineup still fills it). Later sets start from the previous set's lineup, with a **Clear lineup** button on each team to empty it. When a player has left the match (5 player rule) the ghost stays in position 6.
+- supabase-js 2.119.0 is vendored (vendor/) and cached by the service worker. Database migration in supabase/migrations/0001_init.sql.
+
+## 0.109.0
+
+- Spectator: new Events tab listing timeouts, substitutions, cards and remarks, newest first, each with the set, the score and the time, for example "Set 1 · 15–15 · Yellow card for Team A player #4". Private coach notes are not shown.
+- Spectator: new Sets tab, a recap of every finished set: score, winner, length, timeouts, substitutions, longest run, lead changes and what happened in that set.
+
+## 0.108.2
+
+- Breadcrumbs are larger (normal text size) and the › separators are bigger and bold.
+
+## 0.108.1
+
+- The back arrow in the top left of every screen is larger (3 rem tap target, bigger bold arrow) and has a background and border, so it is easy to see and hit.
+
+## 0.108.0
+
+- Coach: new Board tab, a whiteboard with a volleyball court. Tools: pen, arrow, our and their numbered player tokens, text, move (drag tokens and text), erase; four colours; undo, redo, clear. "Our lineup" places our six players at their positions, "Their six" the opponent. "Save image" downloads a PNG to show the team. The board is kept on the device with the match.
+- Player ratings from the court (receive, set, attack, block) are available only at the Full scouting level; Basic and Serve flow keep the player sheet to substitutions and plans.
+
+## 0.107.0
+
+- Coach: three scouting levels, chosen in a "Scouting" list on the coach screen (kept on the device). Basic: only how each point was won or lost. Serve flow: when we serve, the point buttons are greyed out and only the five serve buttons work; once the serve is recorded they disappear and the point buttons come back. Full: serve flow plus receive, set, attack and block ratings from the court (greyed out while a serve waits).
+- Our team's Ace is kept alongside Attack, Block and Their error; the opponent's buttons are unchanged.
+
+## 0.106.0
+
+- Coach: "Set" is now a fifth scouted skill (serve, receive, set, attack, block) with the same five levels. It appears in the player dialog, scouting table and set review. Older records are unaffected.
+
+## 0.105.0
+
+- Coach: every scouted action (serve, receive, attack, block) is rated on five levels instead of four grades: `--` Failure (a point for the opponent), `-` too easy a ball (for example an easy serve to the libero), `0` neutral, `+` a ball difficult for the opponent to play, `++` perfect (our point, or a perfect pass or set). Collection works as before: tap a player, then the skill and its level. The dialog lists what each level means.
+- Averages in the scouting tables and set reviews are on the new scale (-2 to +2, shown with a sign). Marks saved with the old grades (0 Error, 1 Poor, 2 Good, 3 Perfect) still load and count as -2, -1, +1 and +2.
+
+## 0.104.0
+
+- Cards in the Remarks dialog follow the official sanctions: Yellow card = Warning (no sanction, no point lost); Red card = Penalty (point and serve to the opponent); Red and yellow cards together = Expulsion (out for the rest of the set); Red and yellow cards apart = Disqualification (out for the rest of the match) (new).
+- The remark states the term, whether it is a sanction and the effect, with time, set, score, who and why. It is an annotation only: the score, the serve and the lineup are not changed. The form explains each card when chosen.
+
+## 0.103.1
+
+- 5 player rule: when a player leaves in the middle of a set, the players shuffle one position clockwise (the way a team rotates) to leave position 6 for the ghost, not anti-clockwise as in 0.103.0.
+
+## 0.103.0
+
+- 5 player rule (an option of custom rules, e.g. for SADVA): a team that is a player short plays on with five. A ghost takes position 6 (3 players in front, 2 at the back), rotates like a player, and when it reaches position 1 the team loses the serve and no point goes to the other team (the other team rotates and serves).
+- Lineup: "Play with five players" per team (when the rules allow it): the ghost starts in position 6. A team with a player who left starts the next sets with five.
+- During a set: "5 players" (scorer and coach) records the player who leaves for good (with a reason). The ghost takes position 6 and the players shuffle one position to make room (clockwise, see 0.103.1); a preview shows the result, and a new captain is appointed if the captain on court leaves. The leaver cannot return or be substituted back; an automatic remark records time, score and reason.
+- Pie and lineup show a hatched "Ghost" slot that cannot be tapped; the scoresheet shows the ghost in its lineup box and leaves its serve turn without a box.
+- Ruleset form: the 5 player rule switch now has its behaviour described.
+
+## 0.102.0
+
+- Scorer: the score box no longer lists the finished sets, so the courts and buttons stay on one screen. Set scores remain in the Log, the set and match recaps and the scoresheet. Coach and spectator views unchanged.
+
+## 0.101.0
+
+- Court QR codes work for coaches too. The code now opens a page that asks "Scorer" or "Coach", then the court's match list for that role (coach: "Scout" starts or opens the match for scouting). The QR link is `#/court/<data>`; older `#/scorer/court/<data>` links still work.
+
+## 0.100.0
+
+- File integrity (`js/core/Integrity.js`): every exported backup and every Drive schedule file carries a SHA-256 checksum of its content, so edits made outside the app are noticed.
+- Optional passphrase (Settings, File protection): files are also signed with HMAC-SHA-256 (key from the passphrase, PBKDF2). Once a passphrase is set, the device refuses files that are edited, unsigned (a fixed-up checksum is not enough) or signed with another passphrase. The passphrase stays on the device; it is never in a file or in the code.
+- Without a passphrase, an edited or older file can still be imported after a warning ("Import anyway"). Schedule sync skips files that fail the check and says how many; a tampered or unsigned file is replaced by a device holding the real plan, but a file signed with another passphrase is never overwritten.
+
+## 0.99.0
+
+- Google Drive as the shared schedule: "Sync schedule with Drive" (Settings) pulls then pushes tournaments (teams, fixtures, dates, courts) and matches not yet started, one small file each in the Drive folder, so every device sees the same plan.
+- The later change wins, item by item (`updatedAt` on tournaments and match info). A device keeps the matches it started for fixtures; started matches are never overwritten. Scores and events are not synced (use the backup). Deleting is not synced.
+- `ScheduleSync` model; `GoogleDrive.update()`.
+
+## 0.98.0
+
+- `GoogleDrive` class (`js/core/GoogleDrive.js`): sign in with Google Identity Services, find or create one dedicated folder, upload, list and read JSON files. Uses the `drive.file` scope, so the app only sees what it created. The token stays in memory; the client id and folder are remembered (`vk.drive`). Network and sign-in are injected, so it is unit tested offline.
+- Settings, Backup and recovery: Google client id and folder name, "Back up to Drive" and "Restore from Drive" (pick a file, then the usual import summary).
+
+## 0.97.0
+
+- Backup and recovery (Settings, scorer and coach): export a role's data as a JSON file, export a single match, and import a file back in.
+- Scorer file: official match records plus the shared match info, tournaments and rulesets. Coach file: scouting records, tournaments, rulesets and the player and team libraries. A file only imports into the role that made it.
+- Only events are stored; importing replays them, so scores and stats are rebuilt. Files are checked first (format, version, every match replayed) and refused whole if damaged. Importing merges: matches with the same id are replaced, nothing else is removed.
+
+## 0.96.0
+
+- Tournament matches have a Court ("Edit date and court"); the court is copied to the match details when it starts.
+- "Court QR codes" on the tournament page: one printable page per court with a QR code, the court number and its matches.
+- Scanning a court's QR code opens "Court N" on the scorer's phone: the list of that court's matches with a Start button each (Score once started). The list travels inside the link, so no server is needed; teams start with a numbered default roster that the scorer edits at the toss.
+- Built-in offline QR code generator (`js/core/QrCode.js`).
+
+## 0.95.0
+
+- Scorer: the Timeout buttons moved into the scoreboard, small, under each team's timeout counter, away from the +1 buttons (no more accidental timeouts on small screens). The confirmation popup is unchanged. Coach view unchanged.
+
+## 0.94.0
+
+- Scorer: asking for a timeout now opens a recap popup first: who asked and how many timeouts that team has left after this one ("Timeouts left after this one: 1 of 2"). The timeout is recorded, and the 30 second countdown starts, only when the scorer taps "Confirm timeout"; "Cancel" records nothing. The coach's Timeout button is unchanged.
+
+## 0.93.0
+
+- Remarks: ready-made remarks for a yellow card, a red card, or a yellow and red card. In the Remarks dialog pick the card, the team, a player or the coach, and the reason; the time, the set and the score are added by themselves: "Red card: South #4 (player). Insulting the referee. At 14:05, set 1, score North 5–3 South." It is kept like any remark: in the set and match recaps and in the REMARKS box of the scoresheet. Same for the scorer and the coach.
+
+## 0.92.0
+
+- When a set (or the match, with "End the match too") ends early, a remark is added by itself, with the time, the score and the reason: "Ended early at 14:05, score North 5–3 South (Forfeit: Left the court). Set awarded to North." It shows in that set's recap, in the match recap and in the REMARKS box of the scoresheet (with its set number), like any other remark. When the match ends too, the remark says who won it.
+
+## 0.91.0
+
+- Substitutions: the popup that opens when a sub is requested now shows the team's pie, with the player going off highlighted, and the players who can come on as a vertical column beside it, instead of a horizontal grid of buttons under the title. Same for the scorer and the coach.
+
+## 0.90.0
+
+- Scorer: the signatures after the match (both captains, the 1st and 2nd referee, the scorer) are now in the end-of-match recap popup, not on the match page. Confirming the end of the match keeps the popup open and turns it into the signing step; each saved signature shows the scoresheet box it went into, and the popup shows how many have signed. The "Match recap" button reopens it for anyone who has not signed yet. The coach's recap has no signatures: the scorer's report is the official one, the coach's side is for team stats. Roster signatures stay where they were (before the match).
+
+## 0.89.0
+
+- Scorer: the rosters can be changed until the match starts. Before the first whistle the match page has a "Team rosters" section with a button per team; it opens the same roster dialog, saves the change into the match and asks for a new signature when the roster changed (an unchanged roster keeps its signature). Once the first set starts the section is gone and rosters can no longer be changed (the rules refuse it too). A lineup that is already confirmed keeps working: its players stay and the captain cannot change until the lineup is undone.
+
+## 0.88.0
+
+- Scorer, new match: the two roster tables are replaced by one button per team ("Home team roster · 12 players + 0 liberos", with a Signed / Not signed tag). The coach taps their own team's button and the roster opens in a dialog; **Save roster** checks it and brings up the signature box, so the coach or captain signs what they handed in. The signature goes onto the scoresheet under that team's roster as soon as the match starts. "Sign later" skips it (the match page then asks for it), and saving a changed roster asks for a new signature.
+
+## 0.87.0
+
+- Dark mode: signatures are drawn in black ink, which vanished on the dark scoresheet. Each saved signature now sits on a white patch (on the scoresheet and in the "Signature saved" popup), so it reads in light and dark mode. Printing is unchanged.
+
+## 0.86.0
+
+- Scorer and coach: a "Remarks" button next to "Remove points" and "End set early". A remark (a delay, a ball change, a protest...) is kept with the set it was made in and with the record of whoever wrote it.
+- Remarks show in the end-of-set recap and in the end-of-match recap, where more can be added. The coach now gets the match recap too when the match ends (and a "Match recap" button), with the coach's remarks in it.
+- Scorer: the remarks fill the REMARKS box of the scoresheet, each one with its set. The recap's old "Notes" box is now "Remarks".
+
+## 0.85.0
+
+- Signatures: saving one (a roster signature, or a captain, referee or scorer signature after the match) pops up the scoresheet's rosters and signatures column with the box it went into outlined and pulsing, and a line saying which box it is. Close it with Done.
+- A signature that is saved no longer stays on the toss page (or the match page): only the signatures still missing are shown, and the whole section goes when nothing is left to sign. The signatures live on the scoresheet.
+
+## 0.84.0
+
+- New tournament: the app no longer generates a round robin (rounds of matches). The list of matches starts empty and the organiser adds each match, choosing who plays whom. A tournament needs at least one match. The "Round robin / Choose matches" switch and "Reset to round robin" are gone. Tournaments created earlier keep their rounds.
+
+## 0.83.0
+
+- Dark mode: the toss (and every other segmented choice, such as the settings) was hard to read, because the chosen option was darker than the ones not chosen and the labels were grey. The chosen option is now filled with the accent colour, the others have a clear outline and normal text. Light mode gets the same, clearer look.
+
+## 0.82.0
+
+- Scorer: once the match is over, a "Signatures after match" section appears with a signature box for each captain, the 1st and 2nd referee and the scorer. Each signature (finger, pen or mouse, with Clear, Save and Sign again) is saved with the scorer's record, shows in the log, and is printed in the matching box of the "SIGNATURES AFTER MATCH" table under the rosters. The roster signatures stay below it.
+
+## 0.81.0
+
+- Scorer: a "Roster signatures" section with a signature box for each team. The coach or captain who hands in the roster signs it with a finger, pen or mouse (Clear / Save signature) and can sign again later. The signature is saved with the scorer's record of the match, shows in the log ("roster signed"), and is printed on the scoresheet in the "Captain or coach signature" box under that team's roster. Before the match it sits under the toss and lineup steps; during the match it stays below the buttons.
+
+## 0.80.0
+
+- Scorer: once the match is under way, the two courts (the rotation pies) sit right under the scoreboard, and the Match details box is gone. The details are still editable from a "Match details" button next to "Remove points" and "End set early". The Court tab is gone too; the Log is the only tab left. The coach screen is unchanged.
+
+## 0.79.0
+
+- Tournaments: every fixture shows its date and time with an "Edit date" button (scorer and coach). You can plan it before the match starts, and the match starts with that date and time (it used to take the moment you pressed Start). After the match has started, editing the date changes the match's details too, so the scoresheet follows.
+
+## 0.78.0
+
+- Scorer: recording a timeout opens a 30 second countdown panel in the team's colour. It is pinned to the bottom of the screen, above everything else, so the scoreboard and the scoring buttons stay visible. It flashes for the last 5 seconds, shows "Time" at zero and closes by itself a few seconds later; "Close" dismisses it earlier. Scorer view only for now.
+
+## 0.77.0
+
+- Scoreboard: when a point puts a team one point from winning the set, its score flashes slowly for 2 seconds. It follows the set rules (target, win by, cap) and only flashes for the team that just scored.
+
+## 0.76.0
+
+- Scoresheet: when a set is won on the court, the winning point is written in the serve box of the player who was serving, so the last turn of service ends with the final score instead of an open dot.
+
+## 0.75.0
+
+- Scorer and coach: a "Remove points" button while a set is live. Pick the team, how many points to take off, and why (rotation fault, or another reason with a note). Only that team's score goes down; the other team keeps its points, and the rotation and serve stay as they are. It is an event in the log, so nothing is undone, and undo takes it back. The scoresheet's POINTS table follows the new score.
+
+## 0.74.0
+
+- Scoresheet print: printers drop backgrounds and pale greys, so the sheet now prints in solid black lines. Every border is black in print; scored points in the POINTS tables are struck through with text (not a background gradient); the crossed serve boxes use a × glyph; the serving dot is a border; muted labels are darkened.
+
+## 0.73.0
+
+- Scorer and coach: an "End set early" button while a set is live, for a forfeit, venue or safety conditions, or another reason (with a note, required for "other"). A forfeit asks which team forfeits and awards the set to the other; the other reasons ask which team the set is awarded to (the team ahead by default). The score stays as played, the set is closed at once, with no confirmation, and the sets tally moves. The same dialog has "End the match too": the team ahead in sets wins, and when the sets are level the coach or scorer chooses who wins the match. A set that gives a team the sets it needs ends the match by itself. The scoresheet's set box says "Ended early" with the reason, the event log keeps the reason, and undo takes it back.
+
+## 0.72.0
+
+- Scoresheet: every set box always shows its full tables, even before the set is played: the team boxes (two, or three for the tie-break), the lineup and substitution boxes, the numbered serve boxes, the POINTS table and the timeout boxes, all empty. They fill in as the match goes. The "Not played" placeholder is gone.
+
+## 0.71.0
+
+- Captain on court: when the team captain returns to the court he takes the role back automatically, with no question, even when he comes on for the player who was appointed captain in his absence (before, the coach was asked to appoint someone again). A captain is still appointed whenever the captain on court is substituted out.
+
+## 0.70.0
+
+- A team must always have a captain on court. In the lineup form each team shows its captain on court; when the team captain is not in the lineup the form asks to appoint one of the six players on court (not the libero), and "Confirm lineup" stays disabled until that is done. The court marks the captain on court (the team captain, or the appointed player). When the captain on court is substituted out, whichever way the substitution is made (tapping the player, the player sheet or a planned substitution), the coach is asked who is captain now, among the six players on court after the change. When the team captain comes back on court he is the captain again. The appointed captain stands for the following sets until a new lineup appoints another. Tournament teams with a numbered default roster now have player 1 as captain (a team without a captain has to appoint one at every lineup). Matches saved before this version load as they were.
+
+## 0.69.0
+
+- Scoresheet: a REMARKS box under the signatures table, left empty to write the remarks of the match in.
+
+## 0.68.0
+
+- Scoresheet: the header table is more compact. Two lines of four boxes, each box with its small label above its value (Tournament, Venue, Match type, Match no. / Court, Date, Starting time, Ending time), the organizer (name and logo, or an "Organiser" placeholder) spanning both lines on the left.
+
+## 0.67.0
+
+- Scoresheet: the tie-break (deciding) set box has three team boxes: the team that starts on the left (its POINTS table stops at 8, the change of sides), then the other team and that same team again, each with a full POINTS table. A table now ends just above what wins the set, in columns of eight: 16 numbers for a 15-point tie-break, 32 for a 25-point set, more if the set goes on. The tie-break box takes the full width of the sheet.
+
+## 0.66.0
+
+- Scoresheet: on the team name line of each set, at the far right, two radio buttons one above the other: S and R. S is ticked for the team that served first in the set, R for the team that received. They are read-only; the sheet follows the match record.
+
+## 0.65.0
+
+- Scoresheet: a POINTS column to the right of column VI, just above the timeout boxes, for each team: the numbers 1 to the set target (and beyond when the set goes on) in columns of eight, as on the paper sheet. A number is crossed out as soon as the point has been awarded, so it follows the score and undo takes it back. The timeout title is now "T" instead of "T/O". The right-hand column is wider to give the points room.
+
+## 0.64.0
+
+- Scoresheet: a new row under the starting shirt numbers, empty until a substitution happens. It then shows the shirt number of the player who came in for that starter. The row below (substitution scores) and the timeout boxes keep their alignment.
+
+## 0.63.0
+
+- Scoresheet: the timeout boxes moved down one more row, level with the second and third rows of the serve boxes. Their "T/O" title now sits just above them, level with the first row, instead of at the top of the lineup.
+
+## 0.62.0
+
+- Scoresheet: the text in the small boxes now adapts to the size of its cell: scores in the substitution, timeout and serve boxes shrink to always fit (four digits and a colon, or a two-digit score), instead of spilling out of the box. The sheet is also wider on screen (it scrolls sideways on a small screen) so the boxes stay readable; printed on A3 they are larger still.
+
+## 0.61.0
+
+- Scoresheet: a signatures table under the set totals. A title row "SIGNATURES AFTER MATCH", then two boxes with a "Captain" watermark in the top left corner (one per team), then three boxes: 1st Referee, 2nd Referee and Scorer.
+
+## 0.60.0
+
+- Scoresheet: a second table under the team roster, with the totals of each set: Subs | TO | Points | Set | Points | TO | Subs (home team on the left, away team on the right, as in the roster table). There is a line for every set the rules allow, and the middle cell reads Set 1, Set 2 ... A line is filled in (substitutions, timeouts and points of each team) when the set is confirmed.
+
+## 0.59.0
+
+- Scoresheet: the two timeout boxes moved down, level with the first two rows of the numbered serve boxes (same height), in the T/O column to the right of the VI player.
+
+## 0.58.0
+
+- Scoresheet: the row of score markers (1, 2, 3 ... up to the set target) at the bottom of each team block is gone.
+
+## 0.57.0
+
+- Scoresheet: the numbered boxes now track the service. At the start of a set a small dot sits at the bottom left of box 1 of position I for the team serving first; the other team's box 1 of position I is crossed out. When the serving team loses the rally, the dotted box takes that team's score and, at the same time, a dot appears in the next server's box for the other team (the player who rotates in to serve). Turns go I, II ... VI, then back to position I in box 2, and so on; the team that received first starts with position II, box 1. It follows the record, so undo takes it back.
+
+## 0.56.0
+
+- Scoresheet: the two timeout boxes now sit just to the right of the VI player's substitution boxes, on the same lines, for both teams (labelled T/O), instead of on a row of their own below the point run.
+
+## 0.55.0
+
+- Scoresheet: the six numbered boxes (1, 3, 5 left; 2, 4, 6 right) are repeated under the substitution boxes of every position, not only the first.
+
+## 0.54.0
+
+- Scoresheet: under the substitution boxes of the first player (position I) of each team there are six empty boxes in two columns, aligned with the substitution boxes. Each has its number as a watermark in the top left corner: 1, 3, 5 in the left column and 2, 4, 6 in the right one.
+
+## 0.53.0
+
+- Scoresheet: the substitution recap list at the bottom of each team block is gone; substitutions are recorded in the boxes under the player numbers.
+
+## 0.52.0
+
+- Scoresheet: the set box no longer has the middle lines (team names with the score and duration, and the status with first serve). It is the set number, start and end time, then the two teams.
+
+## 0.51.0
+
+- Scoresheet: timeouts are recorded in two boxes of the same format as the substitutions (a centred colon, the team that called it on the left), under the VI player's column. The first timeout fills the first box, the second the second.
+
+## 0.50.0
+
+- Scoresheet: under each starting player number in the set box there are two small boxes, each split around a centred colon, to record substitutions. When a substitution happens the score is filled in: the first box for the player coming in, the second when the pair swaps back. The team that asked for the substitution has its score on the left, the other team on the right.
+
+## 0.49.0
+
+- Scoresheet: the "Match" block and the "Sets" table are gone; everything about a set is in its box. The box has the set number centred on top, the start time at the left edge and the end time at the right edge of the next line, then the score with the team names and the duration, then the status and first serve.
+
+## 0.48.0
+
+- Scoresheet: there is a box for every set the rules allow, an empty "Not played" one for each set still to come. Sets sit two to a line (best of 3: sets 1 and 2 on the first line, set 3 centred below). The recap strip now has the match date.
+
+## 0.47.0
+
+- Scoresheet: prints on A3 landscape. Sets are stacked one under the other, and inside each set the two teams sit side by side in court order: the team on the left of the court at the start of the set is on the left, the other on the right (it follows the side changes between sets).
+
+## 0.46.0
+
+- Scoresheet: each set's box now shows its start and end time (the end appears once the set is confirmed). A roster table sits on the right of the sheet: 4 columns by 18 rows with the team names, the headers, twelve player rows per team (left empty when a team has fewer players), a Liberos row, two libero rows and two signature boxes for the captain or coach. The captain is marked (C).
+
+## 0.45.0
+
+- Scorer: a set is now recorded when you acknowledge the end-of-set popup, like the match. The last point of a set shows the set recap with "Confirm end of set" (and "Not yet"). Until you confirm, the set is not recorded: the sets tally has not moved, the scoreboard says "To confirm", a "Set decided" banner offers "Review and end the set" and "Undo last action", no more points can be added, and the scoresheet's set box says "Decided, to be confirmed" with no end time. Confirming records the winner and the sets tally, and the set's end time is the time of the last point awarded. The deciding set shows one popup, the match recap, and confirming it records the set and the match together. Scorer matches created before this version keep closing their sets by themselves.
+
+## 0.44.0
+
+- Scorer: the match now ends when you confirm it, not at the last point. The last point of the deciding set shows the match recap with a "Confirm end of match" button (and "Not yet"). Until you confirm, the scoreboard says "To confirm", a "Match decided" banner offers "Review and end the match" and "Undo last action", no more points can be added, and the trail is already at End. Confirming ends the match; its end time on the scoresheet is the time of the last point awarded. Undo before confirming gives the last point back (a note you added counts as an action, so it is undone first). Spectators see "Waiting for the scorer to confirm". The coach's own record still ends by itself, and scorer matches saved before this version keep ending by themselves.
+
+## 0.43.0
+
+- Scoresheet header: a two-row strip across the whole width. The organizer (name and logo) spans both rows; beside it a row of labels and a row of values: tournament, venue, match type, match number, court, starting time (the first whistle) and ending time (the last point awarded, filled in once the match is over).
+- New match details to fill in: organizer (name and an optional logo picked from the device, shrunk to a small image), match type (Pool, Semi-final, Final ... or your own words), match number and court. They are in the match details when you create a match and in "Edit" on the match. A tournament also takes an organizer and logo when it is created; its matches start with them, and the scoresheet falls back to the tournament's organizer, name and venue when the match leaves them blank. Matches started from a tournament get their number from the fixture order and "Round N" as the type, which you can change.
+
+## 0.42.1
+
+- On the pies, the shirt number is now exactly in the middle of its slice, with the name under it, and the position (1 to 6) is a small number toward the middle of the pie. The server mark, the padlock, the replaced-by number and the libero mark stay in the corners of the slice's label.
+
+## 0.42.0
+
+- Scorer: when the last point ends the match, a match recap pops up (instead of the usual set recap): who won and the sets score, the score of every set with the totals, the points and how long the match took, and the notes kept on the match. You can add a note right there (a delay, a ball change, a protest) and it is saved in the record. The "Match recap" button on the match-over banner opens it again, and the notes also appear on the scoresheet. Reloading a finished match does not bring the popup back. The coach and the spectator are unchanged.
+
 ## 0.41.1
 
 - The pies are in the team colours: blue slices and rim for the home team, orange for the away team (the same in the lineup and on the court). A slice with a planned substitution is a deeper shade, the one you have tapped deeper still, and the server keeps its amber highlight.

@@ -17,7 +17,10 @@ export class Tournament {
     fixtures = [],
     format = 'round-robin',
     venue = '',
+    organizer = '',
+    organizerLogo = '',
     createdAt = Date.now(),
+    updatedAt = createdAt,
   }) {
     this.id = id;
     this.name = String(name).trim() || 'Tournament';
@@ -25,8 +28,16 @@ export class Tournament {
     this.teams = teams;
     this.fixtures = fixtures;
     this.venue = String(venue ?? '').trim(); // default venue for its matches
+    this.organizer = String(organizer ?? '').trim(); // who runs it, and its logo (a data URL): shown on every match's scoresheet
+    this.organizerLogo = organizerLogo ? String(organizerLogo) : '';
     this.format = format; // 'round-robin' (generated) or 'custom' (chosen matches)
     this.createdAt = createdAt;
+    this.updatedAt = updatedAt; // last change to the plan (stamped on save); decides which copy wins when syncing with Drive
+  }
+
+  /** Called by the repository on every save. */
+  touch() {
+    this.updatedAt = Date.now();
   }
 
   /**
@@ -35,7 +46,7 @@ export class Tournament {
    * `sources` (Map name -> Team) supplies rosters from the team library; other
    * teams get a numbered default roster.
    */
-  static create({ name, teamNames, config, matchups = null, sources = new Map(), venue = '' }) {
+  static create({ name, teamNames, config, matchups = null, sources = new Map(), venue = '', organizer = '', organizerLogo = '' }) {
     const names = teamNames.map((n) => n.trim()).filter(Boolean);
     if (names.length < 2) throw new DomainError('A tournament needs at least 2 teams');
     const lower = names.map((n) => n.toLowerCase());
@@ -46,6 +57,8 @@ export class Tournament {
       name,
       config,
       venue,
+      organizer,
+      organizerLogo,
       teams: names.map((n) => sources.get(n)?.snapshot() ?? Team.withDefaultRoster(n)),
     });
     if (matchups) tournament.setMatchups(matchups);
@@ -105,6 +118,11 @@ export class Tournament {
     });
     this.format = 'custom';
     this.fixtures = fixtures;
+  }
+
+  /** The courts that have matches, in order of first use. */
+  courts() {
+    return [...new Set(this.fixtures.map((f) => f.court).filter(Boolean))];
   }
 
   /** Fixtures grouped as [[roundNumber, fixtures[]], ...]. */
@@ -187,7 +205,10 @@ export class Tournament {
       fixtures: this.fixtures,
       format: this.format,
       venue: this.venue,
+      organizer: this.organizer,
+      organizerLogo: this.organizerLogo,
       createdAt: this.createdAt,
+      updatedAt: this.updatedAt,
     };
   }
 

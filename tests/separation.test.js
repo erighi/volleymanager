@@ -128,34 +128,36 @@ test('scouting marks are validated, aggregated per player, team and set, and nev
   const m = newMatch('coach');
   const [a, b] = m.home.players;
   const opp = m.away.players[0];
-  m.record('scout', { side: 'home', playerId: a.id, skill: 'serve', grade: 3 });
-  m.record('scout', { side: 'home', playerId: a.id, skill: 'serve', grade: 1 });
-  m.record('scout', { side: 'home', playerId: b.id, skill: 'receive', grade: 2 });
-  m.record('scout', { side: 'away', playerId: opp.id, skill: 'attack', grade: 0 });
+  m.record('scout', { side: 'home', playerId: a.id, skill: 'serve', level: 2 });
+  m.record('scout', { side: 'home', playerId: a.id, skill: 'serve', level: -1 });
+  m.record('scout', { side: 'home', playerId: b.id, skill: 'receive', level: 1 });
+  m.record('scout', { side: 'away', playerId: opp.id, skill: 'attack', level: -2 });
 
   assert.deepEqual(m.state.current.score, { home: 0, away: 0 });
-  assert.deepEqual(m.state.scoutOf(a.id).serve, { count: 2, sum: 4 });
+  assert.deepEqual(m.state.scoutOf(a.id).serve, { count: 2, sum: 1 });
   assert.equal(m.state.scoutCount(a.id), 2);
-  assert.deepEqual(m.state.scoutTeam('home').receive, { count: 1, sum: 2 });
-  assert.deepEqual(m.state.scoutTeam('away').attack, { count: 1, sum: 0 });
-  assert.match(m.state.log.at(-1).text, /Wolves: Attack 0 \(Error\) · #11 K/);
+  assert.deepEqual(m.state.scoutTeam('home').receive, { count: 1, sum: 1 });
+  assert.deepEqual(m.state.scoutTeam('away').attack, { count: 1, sum: -2 });
+  assert.match(m.state.log.at(-1).text, /Wolves: Attack -- \(Failure\) · #11 K/);
 
   const bad = (payload, pattern) =>
     assert.throws(() => m.record('scout', payload), (e) => e instanceof DomainError && pattern.test(e.message));
-  bad({ side: 'home', playerId: opp.id, skill: 'serve', grade: 1 }, /not on this team/);
-  bad({ side: 'home', playerId: a.id, skill: 'dance', grade: 1 }, /Unknown skill/);
-  bad({ side: 'home', playerId: a.id, skill: 'serve', grade: 4 }, /Grade/);
-  bad({ side: 'home', playerId: a.id, skill: 'serve', grade: 1.5 }, /Grade/);
-  bad({ side: 'both', playerId: a.id, skill: 'serve', grade: 1 }, /Unknown side/);
+  bad({ side: 'home', playerId: opp.id, skill: 'serve', level: 1 }, /not on this team/);
+  bad({ side: 'home', playerId: a.id, skill: 'dance', level: 1 }, /Unknown skill/);
+  bad({ side: 'home', playerId: a.id, skill: 'serve', level: 3 }, /level/);
+  bad({ side: 'home', playerId: a.id, skill: 'serve', level: -3 }, /level/);
+  bad({ side: 'home', playerId: a.id, skill: 'serve', level: 1.5 }, /level/);
+  bad({ side: 'home', playerId: a.id, skill: 'serve' }, /level/);
+  bad({ side: 'both', playerId: a.id, skill: 'serve', level: 1 }, /Unknown side/);
   assert.equal(m.state.scouting.length, 4, 'rejected marks leave no trace');
 
   // per set
   for (let i = 0; i < 25; i += 1) m.record('point', { side: 'home' });
   m.record('startSet'); // set 2: no toss needed
-  m.record('scout', { side: 'home', playerId: a.id, skill: 'serve', grade: 2 });
-  assert.deepEqual(m.state.scoutOf(a.id, { set: 1 }).serve, { count: 2, sum: 4 });
-  assert.deepEqual(m.state.scoutOf(a.id, { set: 2 }).serve, { count: 1, sum: 2 });
-  assert.deepEqual(m.state.scoutTeam('home', { set: 2 }).serve, { count: 1, sum: 2 });
+  m.record('scout', { side: 'home', playerId: a.id, skill: 'serve', level: 1 });
+  assert.deepEqual(m.state.scoutOf(a.id, { set: 1 }).serve, { count: 2, sum: 1 });
+  assert.deepEqual(m.state.scoutOf(a.id, { set: 2 }).serve, { count: 1, sum: 1 });
+  assert.deepEqual(m.state.scoutTeam('home', { set: 2 }).serve, { count: 1, sum: 1 });
 
   m.undo();
   assert.equal(m.state.scouting.length, 4, 'undo removes the last mark');
@@ -223,4 +225,39 @@ test('upcoming rotations walk all six positions and match what the engine does',
   assert.deepEqual(m.state.current.lineups.home, rotations[1]);
   m.record('point', { side: 'home' }); // serving team scores: no rotation
   assert.equal(m.state.current.rotations.home, 1);
+});
+
+test('marks saved with the old four grades still replay, on the new scale', () => {
+  const m = newMatch('coach');
+  const a = m.home.players[0];
+  for (const grade of [0, 1, 2, 3]) m.record('scout', { side: 'home', playerId: a.id, skill: 'serve', grade });
+  assert.deepEqual(m.state.scouting.map((x) => x.level), [-2, -1, 1, 2]);
+  assert.throws(() => m.record('scout', { side: 'home', playerId: a.id, skill: 'serve', grade: 4 }), /Grade/);
+});
+
+test('the serve of a rally is scouted once; a point starts a new rally', () => {
+  const m = newMatch('coach');
+  const server = m.state.current.serving;
+  const id = m.state.current.lineups[server][0];
+  assert.equal(m.state.serveScouted, false);
+  m.record('scout', { side: server, playerId: id, skill: 'serve', level: 1 });
+  assert.equal(m.state.serveScouted, true);
+  m.record('point', { side: server });
+  assert.equal(m.state.serveScouted, false);
+  m.record('scout', { side: server, playerId: m.state.current.lineups[server][0], skill: 'serve', level: 0 });
+  m.undo();
+  assert.equal(m.state.serveScouted, false);
+});
+
+test('the scouting level is remembered and validated', async () => {
+  const { ScoutingMode } = await import('../js/models/ScoutingMode.js');
+  const store = new JsonStore(new MemoryStorage());
+  const mode = new ScoutingMode(store);
+  assert.equal(mode.id, 'basic');
+  assert.equal(mode.scoutsServe, false);
+  mode.id = 'serve';
+  assert.deepEqual([new ScoutingMode(store).scoutsServe, new ScoutingMode(store).scoutsRally], [true, false]);
+  mode.id = 'full';
+  assert.equal(mode.scoutsRally, true);
+  assert.throws(() => (mode.id = 'everything'));
 });

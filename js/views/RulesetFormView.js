@@ -133,7 +133,7 @@ export class RulesetFormView extends View {
       ),
       group(
         'Extras',
-        toggle('fivePlayerRule', '5 player rule', 'Saved with the ruleset. Behaviour will be defined later.'),
+        toggle('fivePlayerRule', '5 player rule', 'A team that is a player short may play on with five. A ghost takes position 6 and rotates; when it reaches position 1 the team loses the serve (no point to the other team).'),
         toggle('mvp', 'MVP', 'Saved with the ruleset. Behaviour will be defined later.'),
       ),
       locked
@@ -147,7 +147,7 @@ export class RulesetFormView extends View {
       h(
         'header',
         { class: 'flex items-center gap-2' },
-        h('a', { class: 'btn btn-ghost btn-sm', href: back, 'aria-label': 'Back' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-back', href: back, 'aria-label': 'Back' }, '←'),
         h('h1', { class: 'bold truncate' }, this.isNew ? 'New ruleset' : ruleset.name),
       ),
       form,

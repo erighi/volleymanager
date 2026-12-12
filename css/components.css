@@ -57,8 +57,8 @@ a.card:active { filter: brightness(1.15); }
 .chip-role { background: var(--side); color: #fff; }
 
 /* ---- breadcrumbs (match so far) ---- */
-.crumbs { font-size: var(--t-xs); color: var(--c-muted); }
-.crumb + .crumb::before { content: '›'; margin: 0 var(--s-2); }
+.crumbs { font-size: var(--t-md); color: var(--c-muted); }
+.crumb + .crumb::before { content: '›'; margin: 0 var(--s-2); font-size: 1.4em; font-weight: 700; line-height: 1; }
 .crumb-link {
   padding: 0;
   border: 0;
@@ -74,43 +74,217 @@ a.card:active { filter: brightness(1.15); }
 
 /* ---- scoresheet: a landscape page, on screen and on paper ---- */
 .sheet-wrap { overflow-x: auto; }
-.sheet { min-width: 64rem; }
-.sheet-top {
+.sheet { min-width: 90rem; }
+.sheet-excerpt { font-size: 0.85em; }
+.sheet-highlight { outline: 3px solid var(--c-accent); outline-offset: -3px; animation: sheet-pulse 1.2s ease-in-out 3; }
+@keyframes sheet-pulse { 50% { background: color-mix(in srgb, var(--c-accent) 25%, transparent); } }
+.sheet-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 24rem;
   gap: var(--s-4);
   align-items: start;
 }
-.sheet-sets {
+.sheet-setstats { width: 100%; margin-top: var(--s-4); border-collapse: collapse; table-layout: fixed; font-size: 0.8rem; }
+.sheet-setstats th, .sheet-setstats td { border: 1px solid var(--border, currentColor); padding: 0.15rem 0.2rem; height: 1.6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-roster { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.8rem; }
+.sheet-roster th, .sheet-roster td { border: 1px solid var(--border, currentColor); padding: 0.15rem 0.3rem; height: 1.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-col-num { width: 2.2rem; }
+.sheet-num { text-align: center; }
+.sheet-team { font-weight: 700; text-align: center; }
+.sheet-sub { font-weight: 600; text-align: center; }
+.sheet-sign { height: 4rem; vertical-align: top; }
+.sheet-signature { display: block; height: 3rem; max-width: 100%; margin: 0 auto; object-fit: contain; background: #fff; border-radius: var(--r-sm); } /* signed in black ink: a white patch keeps it readable in dark mode */
+.signature-canvas { width: 100%; max-width: 24rem; aspect-ratio: 400 / 130; background: #fff; border: 2px dashed var(--c-muted); border-radius: var(--r-md); touch-action: none; }
+.sheet-main { min-width: 0; }
+.sheet-side { min-width: 0; }
+.sheet-player td { height: 1.5rem; }
+.sheet-libero td { height: 1.5rem; }
+.sheet-set-wide { grid-column: 1 / -1; }
+.sheet-teams {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-3);
   align-items: start;
 }
+.sheet-teams-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sheet-set-last { grid-column: 1 / -1; justify-self: center; width: calc(50% - var(--s-3) / 2); }
+.sheet-service { gap: 0; line-height: 1.1; }
+.sheet-service input { margin: 0; width: 0.8rem; height: 0.8rem; accent-color: currentColor; }
+.sheet-in {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.4rem;
+  margin-top: 2px;
+  border: 1px solid var(--c-muted);
+  container-type: inline-size;
+  overflow: hidden;
+}
+.sheet-in > span { font-size: min(var(--t-xs), 58cqw); font-weight: 700; line-height: 1; }
+.sheet-subs { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.sheet-sub-cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 1px;
+  min-height: 1.4rem;
+  border: 1px solid var(--c-muted);
+  container-type: inline-size;
+  overflow: hidden;
+}
+/* the text follows the width of its cell: four digits and a colon always fit */
+.sheet-sub-cell > span { font-size: min(var(--t-xs), 21cqw); line-height: 1; white-space: nowrap; }
+.sheet-signatures { table-layout: fixed; }
+.sheet-remarks .sheet-remarks-box { height: 7rem; vertical-align: top; white-space: normal; text-align: left; font-size: 0.75rem; }
+.sheet-remark { padding: 0.1rem 0; }
+.sheet-signatures .sheet-signbox { position: relative; height: 3.5rem; }
+/* the lineup: six positions and, on the right, the wider column of points and timeouts */
+.sheet-lineup { grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 2.4fr); }
+.sheet-right { min-height: 0; }
+.sheet-points { position: relative; flex: 1 1 0; min-height: 0; margin-bottom: 2px; container-type: size; }
+.sheet-points-title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--c-muted);
+  font-size: 0.6rem;
+  font-weight: 700;
+}
+.sheet-points-grid {
+  position: absolute;
+  top: calc(1.1rem - 1px);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  border: 1px solid var(--c-muted);
+}
+.sheet-point {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--c-line);
+  font-size: min(0.62rem, 7.5cqh);
+  line-height: 1;
+  overflow: hidden;
+}
+.sheet-point-high { font-weight: 700; }
+.sheet-slash span { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.sheet-timeouts { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.sheet-timeouts .sheet-sub-cell { min-height: 1.6rem; }
+.sheet-to-label { display: flex; align-items: flex-end; justify-content: center; min-height: 1.6rem; line-height: 1; }
+.sheet-numbered {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  margin-top: 2px;
+}
+.sheet-numbered-cell {
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  min-height: 1.6rem;
+  border: 1px solid var(--c-muted);
+}
+.sheet-serve-dot {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  width: 0;
+  height: 0;
+  border: 3px solid currentColor; /* a border, not a background: backgrounds are not printed by default */
+  border-radius: 50%;
+}
+.sheet-served {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: min(var(--t-xs), 58cqw);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.sheet-crossed::after {
+  content: '\00d7'; /* a glyph prints everywhere, unlike backgrounds */
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 150cqw;
+  font-weight: 200;
+  line-height: 1;
+  color: var(--c-muted);
+}
+.sheet-numbered-cell .sheet-watermark { font-size: min(0.6rem, 40cqw); left: 2px; }
+.sheet-watermark {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  font-size: 0.6rem;
+  line-height: 1;
+  color: var(--c-muted);
+  opacity: 0.6;
+}
+.sheet-sets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-3);
+  align-items: start;
+}
+/* Court QR codes: the code sits on its own white patch, big enough to scan from a table */
+.qr-image { width: min(100%, 22rem); height: auto; border-radius: 0.5rem; }
+.qr-court { font-size: 2.5rem; font-weight: 800; line-height: 1; }
+.qr-matches { text-align: left; padding-left: 1.25rem; align-self: stretch; }
+
 @media print {
-  @page { size: A4 landscape; margin: 8mm; }
+  .qr-page { break-after: page; break-inside: avoid; box-shadow: none; border: 0; }
+  .qr-page .qr-image { width: 16cm; }
+  .qr-court { font-size: 4rem; }
+  @page { size: A3 landscape; margin: 8mm; }
   :root { color-scheme: light; }
   body { background: #fff; color: #000; }
   #notice, #version, .no-print { display: none !important; }
   .sheet-wrap { overflow: visible; padding: 0; }
   .sheet { min-width: 0; width: 100%; font-size: 0.85em; }
+  .sheet-body { grid-template-columns: minmax(0, 1fr) 20rem; }
   .sheet .card { break-inside: avoid; box-shadow: none; }
-  .pt-on { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  /* printers drop backgrounds and pale greys: draw everything in solid black lines */
+  .sheet, .sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; border-color: #000 !important; }
+  .sheet .text-muted, .sheet-field-label, .sheet-watermark { color: #333 !important; opacity: 1; }
+  .sheet-crossed::after { color: #000; }
 }
 
-/* ---- scoresheet point run ---- */
-.pt {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.6rem;
-  height: 1.6rem;
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-sm);
-  font-size: var(--t-xs);
+/* ---- scoresheet: the recap strip across the top ---- */
+.sheet-recap {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--t-sm);
 }
-.pt-on { background: var(--side); border-color: var(--side); color: #fff; font-weight: 700; }
-.pt-off { color: var(--c-muted); }
+.sheet-recap td {
+  padding: 2px var(--s-2) 3px;
+  border: 1px solid var(--c-muted);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.sheet-field { display: table-cell; }
+.sheet-field-label { display: block; font-size: 0.6rem; line-height: 1.2; color: var(--c-muted); }
+.sheet-field-value { display: block; font-size: var(--t-sm); line-height: 1.3; }
+.sheet-recap .sheet-org { width: 16%; text-align: center; vertical-align: middle; }
+.sheet-logo { display: block; max-width: 100%; max-height: 2.6rem; margin: 0 auto 2px; object-fit: contain; }
+.logo-preview { width: 3.5rem; height: 3.5rem; object-fit: contain; border: 1px solid var(--c-line); border-radius: var(--r-sm); background: #fff; }
+
 
 /* ---- pips (timeouts / subs used) ---- */
 .pip {
@@ -122,6 +296,8 @@ a.card:active { filter: brightness(1.15); }
 .pip.is-used { background: var(--c-muted); }
 
 /* ---- scoreboard serving marker ---- */
+@keyframes score-flash { 0%, 100% { opacity: 1; } 25%, 75% { opacity: 0.15; } 50% { opacity: 1; } }
+.score-flash { animation: score-flash 2s ease-in-out 1; }
 .serve-dot {
   width: 0.75rem;
   height: 0.75rem;
@@ -169,12 +345,22 @@ button.slot:active { filter: brightness(0.92); }
 button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--side) 34%, var(--c-raised)); }
 .slot-pos {
   position: absolute;
-  top: 0.05rem;
-  left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   font-size: clamp(0.5rem, 3.6cqw, 0.75rem);
+  font-weight: 600;
   line-height: 1;
   color: var(--c-muted);
+  pointer-events: none;
+}
+.pie-sub {
+  position: absolute;
+  top: calc(50% + 1.2em);
+  left: 50%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
 }
 .pie-label .num-captain {
   min-width: clamp(1.4rem, 10.5cqw, 2.1rem);
@@ -194,6 +380,17 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
   border: 2px solid currentColor;
   border-radius: 50%;
   line-height: 1;
+}
+.slot.is-ghost {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--side) 6%, var(--c-raised)) 0 6px, color-mix(in srgb, var(--side) 14%, var(--c-raised)) 6px 12px);
+  color: var(--c-muted);
+  opacity: 0.85;
+}
+.slot.is-empty {
+  background: var(--c-raised);
+  color: var(--c-muted);
+  outline: 2px dashed color-mix(in srgb, var(--side) 45%, transparent);
+  outline-offset: -3px;
 }
 .slot.is-subbing {
   background: color-mix(in srgb, var(--side) 46%, var(--c-raised));
@@ -289,12 +486,14 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
-  color: var(--c-muted);
+  color: var(--c-text);
   font-weight: 600;
 }
+.seg-item:not([aria-checked='true']) { border: 1px solid var(--c-line); }
+/* the chosen option is filled with the accent colour, so it reads clearly in light and dark mode */
 .seg-item[aria-checked='true'] {
-  background: var(--c-surface);
-  color: var(--c-text);
+  background: var(--c-accent);
+  color: var(--c-on-accent);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
 }
 
@@ -308,6 +507,9 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
 .table th:first-child,
 .table td:first-child { text-align: left; }
 .table tr.is-leader td { font-weight: 700; }
+
+/* ---- substitution: the bench as a column beside the pie ---- */
+.bench-column { width: 5rem; flex: 0 0 5rem; max-height: 60dvh; overflow-y: auto; }
 
 /* ---- modal ---- */
 .modal-backdrop {
@@ -350,6 +552,30 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
 }
 .toast.is-error { background: var(--c-danger); color: #fff; }
 
+/* ---- timeout timer: pinned to the bottom, small, never over the scoreboard ---- */
+.timeout-timer {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--s-3) + env(safe-area-inset-bottom));
+  z-index: 40;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  max-width: 94vw;
+  padding: var(--s-2) var(--s-3);
+  background: var(--c-raised);
+  border: 2px solid var(--side, var(--c-line));
+  border-radius: var(--r-md);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.3);
+}
+.timeout-timer { pointer-events: none; } /* taps go through to the page; only Close is tappable */
+.timeout-timer .btn { pointer-events: auto; }
+.timeout-count { font-size: 2rem; line-height: 1; min-width: 2.4ch; text-align: center; }
+.timeout-timer.is-flashing { animation: timeout-flash 1s step-end infinite; }
+.timeout-timer.is-over { background: var(--c-danger); color: #fff; }
+@keyframes timeout-flash { 0%, 100% { background: var(--c-raised); } 50% { background: var(--c-danger); color: #fff; } }
+
 /* ---- log rows ---- */
 .log-row { border-bottom: 1px solid var(--c-line); }
 .log-row.is-set-end { background: color-mix(in srgb, var(--c-accent) 14%, transparent); font-weight: 700; }
@@ -381,4 +607,32 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
 @keyframes slide-from-left { from { transform: translateX(-110%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .slide-from-right, .slide-from-left { animation: none; }
+}
+
+.file-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+
+/* ---- tactical board: a whiteboard that stays white in dark mode ---- */
+.board-svg {
+  width: 100%;
+  max-width: 28rem;
+  align-self: center;
+  height: auto;
+  touch-action: none;
+  user-select: none;
+  background: #fff;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-md);
+}
+
+/* ---- back arrow: large, bold and clearly a button ---- */
+.btn-back {
+  min-width: 3rem;
+  min-height: 3rem;
+  padding: 0 var(--s-3);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--c-text);
+  background: var(--c-raised);
+  border: 1px solid var(--c-line);
 }

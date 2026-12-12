@@ -9,6 +9,7 @@ import { Team } from '../models/Team.js';
 import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
 import { MatchRosterEditor } from '../components/MatchRosterEditor.js';
 import { TeamRosterEditor } from '../components/TeamRosterEditor.js';
+import { openMatchRosterDialog } from '../ui/MatchRosterDialog.js';
 import { attempt, field, formShell, rulesetPicker } from './formKit.js';
 
 /**
@@ -30,6 +31,7 @@ export class NewMatchView extends View {
     const fields = {};
     const rules = rulesetPicker(this.ctx.rulesets, this.role);
     const details = new MatchDetailsFields();
+    const signatures = { home: null, away: null }; // the coach or captain's signature of each roster, recorded when the match is created
     const block = (side) => {
       const sideName = side === 'home' ? 'Home team' : 'Away team';
       const legend = h('legend', { class: 'text-sm bold text-side px-2' }, sideName);
@@ -41,25 +43,36 @@ export class NewMatchView extends View {
       });
       const roster = new MatchRosterEditor();
       fields[side] = { name, roster };
+      // one button per team: the coach taps their own, fills in the roster, saves it, then signs it
+      const status = h('span', { class: 'chip tabular' });
+      const button = h('button', { class: 'btn grow', type: 'button', 'aria-label': `${sideName} roster`, onClick: () => this.#openRoster(side, fields[side], signatures, paint) }, `${sideName} roster`);
+      const paint = () => {
+        status.textContent = signatures[side] ? 'Signed' : 'Not signed';
+        status.className = `chip tabular${signatures[side] ? ' chip-done' : ''}`;
+        button.textContent = `${sideName} roster · ${roster.summary()}`;
+      };
+      paint();
       return h(
         'fieldset',
         { class: `side-${side} border rounded p-3 flex col gap-3` },
         legend,
         field('Name', name),
-        roster.render(),
+        h('div', { class: 'flex items-center gap-2' }, button, status),
       );
     };
     const submit = (event) => {
       event.preventDefault();
-      this.#start(event, () =>
-        Match.create({
+      this.#start(event, () => {
+        const match = Match.create({
           config: rules.selected().toConfig(),
           home: this.#scorerTeam(fields.home),
           away: this.#scorerTeam(fields.away),
           details: details.read(),
           role: this.role.id,
-        }),
-      );
+        });
+        for (const side of SIDES) if (signatures[side]) match.record('signRoster', { side, signature: signatures[side] });
+        return match;
+      });
     };
     return formShell(
       'New match',
@@ -72,6 +85,29 @@ export class NewMatchView extends View {
       ),
       this.role.href(),
     );
+  }
+
+  /** The roster of one team in a dialog. Saving it brings up the signature box, so the coach or captain signs what they handed in. */
+  #openRoster(side, { name, roster }, signatures, onChange) {
+    const title = `${name.value.trim() || (side === 'home' ? 'Home team' : 'Away team')} roster`;
+    openMatchRosterDialog({
+      title,
+      roster,
+      save: (entries) =>
+        Boolean(
+          attempt(() => {
+            Team.checkRoster(entries);
+            Team.checkMatchRoster(entries);
+            signatures[side] = null; // a changed roster needs signing again
+            onChange();
+            return true;
+          }),
+        ),
+      onSign: (png) => {
+        signatures[side] = png;
+        onChange();
+      },
+    });
   }
 
   /** The scorer's team: shirt number, name, libero, captain. */

@@ -4,6 +4,7 @@ import { View } from '../core/View.js';
 import { Match } from '../models/Match.js';
 import { MatchDetails } from '../models/MatchDetails.js';
 import { RosterDialog } from '../ui/dialogs.js';
+import { Modal } from '../ui/Modal.js';
 import { Toast } from '../ui/Toast.js';
 
 export class TournamentView extends View {
@@ -51,7 +52,7 @@ export class TournamentView extends View {
       h(
         'header',
         { class: 'flex items-center gap-2' },
-        h('a', { class: 'btn btn-ghost btn-sm', href: this.role.href(), 'aria-label': 'Back' }, '←'),
+        h('a', { class: 'btn btn-ghost btn-back', href: this.role.href(), 'aria-label': 'Back' }, '←'),
         h('h1', { class: 'bold truncate' }, t.name),
       ),
       this.#ruleset(t),
@@ -113,7 +114,12 @@ export class TournamentView extends View {
     return h(
       'section',
       { class: 'flex col gap-3' },
-      h('h2', { class: 'text-sm upper text-muted bold' }, 'Fixtures'),
+      h(
+        'div',
+        { class: 'flex items-center gap-2' },
+        h('h2', { class: 'text-sm upper text-muted bold grow' }, 'Fixtures'),
+        this.readOnly ? null : h('a', { class: 'btn btn-sm', href: this.role.href('tournament', t.id, 'qr') }, 'Court QR codes'),
+      ),
       t.rounds().map(([round, fixtures]) =>
         h(
           'div',
@@ -140,7 +146,7 @@ export class TournamentView extends View {
       return h(
         'div',
         { class: 'card p-3 flex items-center gap-3' },
-        names,
+        h('div', { class: 'flex col grow gap-1 truncate' }, names, this.#when(t, fixture, null)),
         this.readOnly
           ? h('span', { class: 'chip' }, 'Not started')
           : h('button', { class: 'btn btn-primary btn-sm', onClick: () => this.#start(t, fixture) }, 'Start'),
@@ -162,10 +168,57 @@ export class TournamentView extends View {
           `${state.setsWon.home}–${state.setsWon.away}`,
         ),
       ),
+      this.#when(t, fixture, match),
       h(
         'div',
         { class: 'flex gap-2' },
         h('a', { class: 'btn btn-sm grow', href: this.role.href('match', match.id) }, this.openLabel),
+      ),
+    );
+  }
+
+  /** The date and time of a fixture (its match's once started), with a button to change it. */
+  #when(t, fixture, match) {
+    const date = match ? match.details.date : fixture.date ?? null;
+    const label = [new MatchDetails({ date }).dateLabel, (match ? match.details.court : fixture.court) ? `Court ${match ? match.details.court : fixture.court}` : ''].filter(Boolean).join(' · ');
+    return h(
+      'div',
+      { class: 'flex items-center gap-2 text-xs text-muted', 'aria-label': 'Date and time' },
+      h('span', { class: 'grow' }, label || 'No date set'),
+      this.readOnly ? null : h('button', { class: 'btn btn-ghost btn-sm', onClick: () => this.#editDate(t, fixture, match) }, 'Edit date and court'),
+    );
+  }
+
+  #editDate(t, fixture, match) {
+    const input = h('input', { class: 'input', type: 'datetime-local', 'aria-label': 'Date and time', value: (match ? match.details.date : fixture.date) ?? '' });
+    const court = h('input', { class: 'input', type: 'text', 'aria-label': 'Court', placeholder: 'e.g. 3', maxlength: '12', value: (match ? match.details.court : fixture.court) ?? '' });
+    Modal.open('Date, time and court', (close) =>
+      h(
+        'form',
+        {
+          class: 'flex col gap-3',
+          onSubmit: (event) => {
+            event.preventDefault();
+            const date = input.value || null;
+            try {
+              const details = match ? match.details.with({ date, court: court.value }) : new MatchDetails({ date });
+              fixture.date = date;
+              fixture.court = court.value.trim();
+              this.ctx.tournaments.save(t);
+              if (match) {
+                match.details = details; // the match's shared info follows the fixture
+                this.matches.saveInfo(match);
+              }
+              close();
+              this.refresh();
+            } catch (error) {
+              Toast.error(error.message);
+            }
+          },
+        },
+        h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Date and time'), input),
+        h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Court'), court),
+        h('button', { class: 'btn btn-primary', type: 'submit' }, 'Save'),
       ),
     );
   }
@@ -177,7 +230,15 @@ export class TournamentView extends View {
       away: t.team(fixture.awayId),
       tournamentId: t.id,
       fixtureId: fixture.id,
-      details: new MatchDetails({ date: MatchDetails.nowLocal(), venue: t.venue }),
+      details: new MatchDetails({
+        date: fixture.date ?? MatchDetails.nowLocal(),
+        venue: t.venue,
+        organizer: t.organizer,
+        organizerLogo: t.organizerLogo,
+        matchNumber: String(t.fixtures.indexOf(fixture) + 1),
+        court: fixture.court ?? '',
+        matchType: t.format === 'custom' ? '' : `Round ${fixture.round}`,
+      }),
       role: this.role.id,
     });
     fixture.matchId = match.id;
