@@ -13,8 +13,11 @@ export class MatchRosterEditor extends Component {
   #group = `captain-${uid()}`;
   #rows;
 
-  /** Starts with `count` numbered players, the first one captain; or with the players of `team` (their ids are kept). */
-  constructor(count = 12, team = null) {
+  /**
+   * Starts empty: the players are added one by one, so a team with six players has exactly six rows and nobody has to delete
+   * filler. Pass `team` to start from its players (their ids are kept), or `count` for that many numbered rows.
+   */
+  constructor(count = 0, team = null) {
     super();
     if (team) {
       this.#rows = team.players.map((p) => ({
@@ -78,6 +81,7 @@ export class MatchRosterEditor extends Component {
         h('span', { class: 'text-sm text-muted' }, 'Roster for this match'),
         h('span', { class: 'chip tabular' }, this.#count()),
       ),
+      this.#rows.length ? null : h('p', { class: 'text-sm text-muted', 'aria-label': 'Empty roster' }, 'No players yet. Add each player with the button below: shirt number, name, and tick L for a libero.'),
       ...this.#rows.map((row, index) =>
         h(
           'div',

@@ -2,6 +2,7 @@ import { EventEmitter } from '../core/EventEmitter.js';
 import { Player } from '../models/Player.js';
 import { DomainError } from '../models/errors.js';
 import { Team } from '../models/Team.js';
+import { SIDES } from '../models/constants.js';
 
 /**
  * The only thing views talk to. Applies a command to the match, persists it,
@@ -137,7 +138,14 @@ export class MatchController extends EventEmitter {
 
   /** The toss: who won it, who serves first and which team starts on the left. */
   toss(winner, serving, left) {
-    return this.#commit(() => this.match.record('toss', { winner, serving, left }));
+    return this.#commit(() => {
+      // Nothing starts with a short roster: the rosters are entered first (there are no filler players)
+      for (const side of SIDES) {
+        const team = this.match.team(side);
+        if (team.players.filter((p) => p.position !== 'L').length < 6) throw new DomainError(`${team.name} needs at least 6 players besides the liberos: add the roster first`);
+      }
+      this.match.record('toss', { winner, serving, left });
+    });
   }
 
   /**

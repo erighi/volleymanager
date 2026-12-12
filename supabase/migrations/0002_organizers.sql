@@ -567,7 +567,12 @@ grant execute on function
   public.revoke_organizer(uuid), public.assign_scorer(uuid, uuid), public.assign_scorer_by_email(uuid, text),
   public.assign_coach_by_email(uuid, text), public.unassign_coach(uuid, uuid), public.add_tournament_organizer(uuid, text),
   public.publish_public_info(uuid, jsonb), public.create_share(uuid, timestamptz), public.revoke_share(text),
-  public.push_official_events(uuid, text, jsonb), public.push_coach_events(uuid, uuid, text, jsonb)
+  public.push_official_events(uuid, text, jsonb)
   to authenticated;
+
+-- Only scorer data is shared online for now. A coach's scouting stays on their device: the function that would store it
+-- (and the coach_events table behind it) stays in place but nobody can call it. To enable it later:
+--   grant execute on function public.push_coach_events(uuid, uuid, text, jsonb) to authenticated;
+revoke execute on function public.push_coach_events(uuid, uuid, text, jsonb) from authenticated, anon, public;
 
 commit;

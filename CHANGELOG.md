@@ -2,6 +2,18 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.113.0
+
+- Online sharing is scorer-only for now. A coach's scouting data is never uploaded and stays on their device: the coach match screen no longer shows sync status, and the server function that would store coach data is switched off (the table stays for later). Coaches still read the official record live and can use their own library team for an assigned match.
+
+## 0.112.0
+
+- Rosters: no more filler players. A new match roster starts empty (add each player with + Add player; the numbers count up from 1, tick L for a libero, pick the captain), so six players means six rows. Tournament teams without a library team and court-plan matches also start empty and are filled in before the match. The toss is refused until both teams have at least 6 players besides the liberos. (The coach's opponent keeps a hidden numbered squad: the coach only scouts their own team and the scoring engine needs six.)
+
+## 0.111.0
+
+- Lineup: the pie is empty at the first set, so every player is placed on purpose (Confirm stays disabled until all six slices are filled; Suggest lineup still fills it). Later sets start from the previous set's lineup, with a **Clear lineup** button on each team to empty it. When a player has left the match (5 player rule) the ghost stays in position 6.
+
 ## 0.110.0
 
 - Live sync through Supabase (optional; the app still works fully offline). Settings has a new "Live sync" section: project URL, public anon key, sign in with an emailed code (invited users only), "Sync now".
@@ -14,7 +26,6 @@ Follows [Semantic Versioning](https://semver.org). Newest first.
 - Publishing is explicit: "Publish online" on a local match (not yet started) or tournament, with a confirmation that names and numbers are stored on the server. Only published items are sent by the online schedule sync; if publishing fails the item stays local.
 - The Online tab keeps things apart: **Personal**, one group per **Club**, **Assigned to you** and **Watching**. Where a published item belongs (personal or the club registered on the organizer account) is chosen when publishing and cannot change afterwards; the server checks the club is yours.
 - Coach teams: a coach assigned to a team in an online match can use the team of the same name from their own library (same players, same stats), add it from the match's players if they have none, or copy a request asking the organizer to correct the name. Names are compared without case, accents or spacing. The link is kept in the coach's own record, so the shared match info is untouched; it can only be set before the coach records anything.
-- Lineup: the pie is empty at the first set, so every player is placed on purpose (Confirm stays disabled until all six slices are filled; Suggest lineup still fills it). Later sets start from the previous set's lineup, with a **Clear lineup** button on each team to empty it. When a player has left the match (5 player rule) the ghost stays in position 6.
 - supabase-js 2.119.0 is vendored (vendor/) and cached by the service worker. Database migration in supabase/migrations/0001_init.sql.
 
 ## 0.109.0

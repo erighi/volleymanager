@@ -39,7 +39,8 @@ const device = (drive, clock = { t: 1000 }) => {
 };
 
 const newTournament = () => {
-  const t = Tournament.create({ name: 'Cup', teamNames: ['A', 'B', 'C'], config: new MatchConfig(), matchups: [[0, 1], [1, 2]] });
+  const squad = (name) => Team.fromRoster(name, '1 a\n2 b\n3 c\n4 d\n5 e\n6 f');
+  const t = Tournament.create({ name: 'Cup', teamNames: ['A', 'B', 'C'], config: new MatchConfig(), matchups: [[0, 1], [1, 2]], sources: new Map(['A', 'B', 'C'].map((n) => [n, squad(n)])) });
   t.fixtures[0].court = '1';
   return t;
 };

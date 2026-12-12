@@ -104,11 +104,11 @@ class FakeBackend {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-const device = (server, user, deviceId) => {
+const device = (server, user, deviceId, { coachSharing = true } = {}) => {
   const store = new JsonStore(new MemoryStorage());
   const library = new MatchLibrary({ store, roles: ['scorer', 'coach'] });
   const backend = new FakeBackend(server, user, deviceId);
-  const sync = new EventSync({ store, backend, matches: library, batchSize: 3 });
+  const sync = new EventSync({ store, backend, matches: library, batchSize: 3, coachSharing });
   return { store, library, backend, sync, scorer: library.forRole('scorer'), coach: library.forRole('coach'), spectator: library.forRole('scorer') };
 };
 
@@ -448,4 +448,26 @@ test('the coach learns the name of the assigned team when the match is opened', 
   assert.equal(coach.sync.coachTeamName(match.id), null);
   await coach.sync.catchUp('coach-own', match.id);
   assert.equal(coach.sync.coachTeamName(match.id), 'Falcons');
+});
+
+test('by default only scorer data is shared: a coach\'s scouting is never uploaded, but the official record is still read', async () => {
+  const { server, scorer, match } = world();
+  score(scorer, match, 2);
+  await scorer.sync.flush('scorer', match.id);
+  const coach = device(server, COACH, 'tablet', { coachSharing: false });
+  coach.library.writeInfo(match.infoJSON());
+  coach.library.writeRecord('coach', match.id, { events: [{ id: 'c1', t: 1, type: 'scout', side: 'home' }], meta: {} });
+  const result = await coach.sync.flush('coach', match.id);
+  assert.equal(result.sent, 0);
+  assert.equal(server.coach.size, 0, 'nothing reached the coach stream');
+  assert.equal(coach.sync.unsynced().length, 0, 'and the coach is not told something is unsent');
+  assert.equal((await coach.sync.catchUp('coach-own', match.id)).added, 0);
+  // reading the official record still works, and the assigned team name is learned
+  coach.backend.profile.teamNames = { T1: 'Falcons' };
+  const stop = coach.sync.open('coach', match.id);
+  await settle();
+  await settle();
+  assert.equal(coach.library.forRole('scorer').get(match.id).state.current.score.home, 2);
+  assert.equal(coach.sync.coachTeamName(match.id), 'Falcons');
+  stop();
 });

@@ -218,7 +218,7 @@ export class MatchView extends View {
   #syncNote() {
     const { eventSync, backend } = this.ctx;
     const role = this.role.follows ? null : this.role.id;
-    if (!role || !backend?.canSync) return null;
+    if (!role || !backend?.canSync || (role === 'coach' && !eventSync.coachSharing)) return null; // a coach's data is not sent anywhere
     const s = eventSync.status(role, this.match.id);
     const text = s.blocked ? `Not sent: ${s.blocked}` : s.rejected.length ? `${s.rejected.length} event${s.rejected.length === 1 ? '' : 's'} refused by the server: ${s.rejected[0].reason}` : s.pending ? `${s.pending} event${s.pending === 1 ? '' : 's'} not sent yet (kept on this device)` : s.diverged ? `${s.diverged} undone event${s.diverged === 1 ? ' is' : 's are'} still in the shared log` : '';
     return h('span', { class: cx('text-xs', s.blocked || s.rejected.length ? 'text-danger' : 'text-muted'), role: 'status', 'aria-label': 'Sync status', 'data-sync-note': '' }, text);

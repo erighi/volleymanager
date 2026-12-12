@@ -39,8 +39,9 @@ export class EventSync extends EventEmitter {
    * @param {MatchLibrary} options.matches     where the records live
    * @param {number} [options.batchSize]       events per upload call (the server accepts at most 500)
    */
-  constructor({ store, backend, matches, online = null, batchSize = 100, key = 'vk.sync' }) {
+  constructor({ store, backend, matches, online = null, batchSize = 100, key = 'vk.sync', coachSharing = false }) {
     super();
+    this.coachSharing = coachSharing; // off: only the scorer's official record is shared; a coach's scouting stays on the device
     this.online = online; // OnlineIndex: matches joined by link are labelled online
     this.store = store;
     this.backend = backend;
@@ -71,6 +72,11 @@ export class EventSync extends EventEmitter {
     return this.matches.readRecord(role, matchId)?.events ?? [];
   }
 
+  /** Whether this role's own record is uploaded. Only the scorer's, unless coach sharing is switched on. */
+  #shares(role) {
+    return role === 'scorer' || (role === 'coach' && this.coachSharing);
+  }
+
   /** Events this role wrote that the server has not acknowledged and has not rejected. */
   pending(role, matchId) {
     const { synced, rejected } = this.state(role, matchId);
@@ -99,7 +105,7 @@ export class EventSync extends EventEmitter {
   unsynced() {
     return Object.keys(this.#all())
       .map((k) => ({ role: k.split(':')[0], matchId: k.slice(k.indexOf(':') + 1) }))
-      .filter(({ role }) => role === 'scorer' || role === 'coach')
+      .filter(({ role }) => this.#shares(role))
       .map((s) => ({ ...s, ...this.status(s.role, s.matchId) }))
       .filter((s) => s.pending || s.rejected.length || s.blocked);
   }
@@ -121,7 +127,7 @@ export class EventSync extends EventEmitter {
 
   async #flush(role, matchId) {
     const out = { sent: 0, accepted: 0, duplicate: 0, rejected: 0, error: null };
-    if (!this.backend.canSync || !['scorer', 'coach'].includes(role)) return out;
+    if (!this.backend.canSync || !this.#shares(role)) return out;
     if (role === 'scorer' && this.backend.role !== 'scorer') return out; // only the scorer writes official events
     let teamId = null;
     if (role === 'coach') {
@@ -200,11 +206,11 @@ export class EventSync extends EventEmitter {
   async flushAll() {
     const streams = Object.keys(this.#all())
       .map((k) => ({ role: k.split(':')[0], matchId: k.slice(k.indexOf(':') + 1) }))
-      .filter(({ role }) => role === 'scorer' || role === 'coach');
+      .filter(({ role }) => this.#shares(role));
     const seen = new Set(streams.map((s) => keyOf(s.role, s.matchId)));
     // Records that never synced have no state yet: include the roles this device writes as.
     const role = this.backend.role;
-    if (role === 'scorer' || role === 'coach') {
+    if (this.#shares(role)) {
       for (const info of this.matches.infos()) if (!seen.has(keyOf(role, info.id)) && this.#events(role, info.id).length) streams.push({ role, matchId: info.id });
     }
     const results = [];
@@ -229,6 +235,7 @@ export class EventSync extends EventEmitter {
 
   async #catchUp(role, matchId) {
     const own = role === 'coach-own';
+    if (own && !this.coachSharing) return { added: 0 }; // nothing of a coach is stored online
     const streamRole = own ? 'coach' : OFFICIAL_ROLE;
     let added = 0;
     for (;;) {
@@ -374,8 +381,9 @@ export class EventSync extends EventEmitter {
           const token = this.store.read('vk.follows', {})[matchId];
           if (token) keep((await this.follow(token)).stop);
         } else if (this.backend.canSync && role === 'coach') {
-          await this.catchUp('coach-own', matchId).catch(() => {});
-          keep(await this.watch(matchId));
+          await this.catchUp('coach-own', matchId).catch(() => {}); // only does something when coach sharing is on
+          await this.#coachTeam(matchId).catch(() => {}); // which team this coach is assigned to (for linking their own team)
+          keep(await this.watch(matchId)); // the coach reads the official record live
         } else if (this.backend.canSync && role === 'scorer') {
           await this.catchUp('scorer', matchId);
           await this.flush('scorer', matchId);

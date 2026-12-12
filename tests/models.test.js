@@ -438,10 +438,12 @@ test('roundRobinPairs is index based and matches what a tournament generates', (
 });
 
 test('standings use FIVB points and tie-breaks', () => {
+  const squad = (name) => Team.fromRoster(name, '1 a\n2 b\n3 c\n4 d\n5 e\n6 f');
   const t = Tournament.create({
     name: 'Cup',
     teamNames: ['A', 'B', 'C'],
     config: new MatchConfig({ bestOf: 3 }),
+    sources: new Map(['A', 'B', 'C'].map((n) => [n, squad(n)])),
   });
   const matches = new Map();
 
@@ -496,7 +498,7 @@ test('team library: rosters are validated and copied, not shared', () => {
   assert.equal(lions.players[0].id, lib.players[0].id, 'players stay recognisable');
   assert.notEqual(lions.id, lib.id, 'the match/tournament team is its own team');
   assert.equal(lions.sourceId, lib.id, 'and remembers its library team');
-  assert.equal(t.teams.find((x) => x.name === 'Tigers').players.length, 12, 'others get a default roster');
+  assert.equal(t.teams.find((x) => x.name === 'Tigers').players.length, 0, 'others start with an empty roster: no filler players');
   lib.setRoster([{ number: 1, name: 'changed' }, ...ok.slice(1)]);
   assert.equal(lions.players[0].name, 'P0', 'later library edits do not touch the tournament');
 });
@@ -1115,4 +1117,19 @@ test('incidents list timeouts, substitutions and cards with set and score, for s
   assert.equal(list[2].text, 'Red card for Away coach');
   assert.equal(list[3].text, 'Remark: Ball changed');
   assert.equal(match.state.incidents(2).length, 0);
+});
+
+test('rosters start empty everywhere, and a match cannot start with a short roster', () => {
+  const t = Tournament.create({ name: 'Cup', teamNames: ['A', 'B'], config: new MatchConfig() });
+  assert.deepEqual(t.teams.map((x) => x.players.length), [0, 0]);
+  const match = Match.create({ config: new MatchConfig(), home: t.teams[0], away: t.teams[1], role: 'scorer' });
+  const controller = new MatchController(match, { save() {}, saveInfo() {}, get: () => match });
+  const errors = [];
+  controller.on('error', (message) => errors.push(message));
+  assert.equal(controller.toss('home', 'home', 'home'), false);
+  assert.match(errors.at(-1), /A needs at least 6 players/);
+  assert.equal(match.events.length, 0, 'nothing was recorded');
+  match.replaceRoster('home', Team.fromRoster('A', '1 a\n2 b\n3 c\n4 d\n5 e\n6 f').players, null);
+  assert.equal(controller.toss('home', 'home', 'home'), false);
+  assert.match(errors.at(-1), /B needs at least 6 players/, 'both teams need a roster');
 });
