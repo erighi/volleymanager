@@ -14,6 +14,7 @@ import { Court } from '../components/Court.js';
 import { MatchClock } from '../components/MatchClock.js';
 import { targetText } from '../components/Scoreboard.js';
 import { MatchView } from './MatchView.js';
+import { createFromMatch, linkLibraryTeam, planTeamLink, renameRequest } from '../models/TeamLink.js';
 
 /**
  * The coach's own record of the match: scouting and set management.
@@ -27,6 +28,53 @@ export class CoachView extends MatchView {
   }
 
   scouting = new ScoutingMode();
+
+  /**
+   * An online match assigns the coach a team by name. If the coach has a team of that name they use it (same players, same
+   * stats); if not they add the team from the match's players, or ask the organizer to correct the name.
+   */
+  onSyncChange() {
+    const key = this.ctx.eventSync.coachTeamName(this.match.id);
+    if (key !== this.linkKey) {
+      this.linkKey = key;
+      this.refresh();
+    }
+  }
+
+  teamLinkCard() {
+    const { ctx, match, controller } = this;
+    if (!ctx.online?.has('match', match.id) || ctx.online.as('match', match.id) === 'owner') return null;
+    const plan = planTeamLink({ match, assignedName: ctx.eventSync.coachTeamName(match.id), library: ctx.teams.all() });
+    if (plan.kind === 'none' || plan.kind === 'locked') return null;
+    const apply = (work) => {
+      try {
+        work();
+        controller.repository.save(match);
+        controller.emit('change');
+      } catch (error) {
+        Toast.error(error.message);
+      }
+    };
+    const card = (text, ...actions) => h('section', { class: 'card flex col gap-2', 'aria-label': 'Your team' }, h('span', { class: 'text-sm' }, text), ...actions);
+    if (plan.kind === 'linked') return card(`Using your team ${plan.team.name} (${plan.team.players.length} players). Your scouting adds to the same players' stats.`);
+    if (plan.kind === 'link') {
+      return card(
+        `You are assigned to ${plan.local.name}. You have a team with this name (${plan.local.players.length} players). Use it to keep your player and team stats.`,
+        h('button', { class: 'btn btn-side btn-sm', onClick: () => apply(() => linkLibraryTeam(match, plan.side, plan.local)) }, 'Use my team'),
+      );
+    }
+    if (plan.kind === 'create') {
+      return card(
+        `You are assigned to ${plan.assignedName}, and you have no team with this name. Add it to your teams with the players listed for this match; you can edit it afterwards.`,
+        h('button', { class: 'btn btn-side btn-sm', onClick: () => apply(() => createFromMatch(match, plan.side, ctx.teams)) }, 'Add team and use it'),
+      );
+    }
+    const request = renameRequest({ ...plan, matchTitle: match.title });
+    return card(
+      `You are assigned to ${plan.assignedName}, but this match lists the teams as ${plan.listedAs.join(' and ')}. A team in your library can only be used when the names match.`,
+      h('button', { class: 'btn btn-sm', onClick: () => navigator.clipboard?.writeText(request).then(() => Toast.show('Request copied. Send it to the organizer.'), () => Toast.error(request)) }, 'Copy a name update request'),
+    );
+  }
 
   /** Our serve is waiting to be rated: nothing else can be recorded until it is. */
   get serveWaiting() {

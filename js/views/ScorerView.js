@@ -17,6 +17,10 @@ export class ScorerView extends MatchView {
     return true;
   }
 
+  get canShare() {
+    return true;
+  }
+
   /** The courts sit under the scoreboard, so the only tab left is the log. */
   get courtsUnderScore() {
     return true;

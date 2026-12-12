@@ -284,10 +284,11 @@ export class LineupDialog {
     const redraw = {}; // side -> () => void
     const gameCaptain = { home: previous?.gameCaptains?.home ?? null, away: previous?.gameCaptains?.away ?? null }; // appointed when the team captain is not on court
     const captainIn = (side) => Boolean(match.team(side).captainId && chosen[side].includes(match.team(side).captainId));
-    const needsCaptain = (side) => sides.includes(side) && !captainIn(side) && !chosen[side].includes(gameCaptain[side]);
+    const needsCaptain = (side) => sides.includes(side) && !captainIn(side) && !(gameCaptain[side] && chosen[side].includes(gameCaptain[side]));
+    const incomplete = (side) => sides.includes(side) && chosen[side].some((id) => !id); // an empty position
     let confirmButton = null;
     const updateConfirm = () => {
-      if (confirmButton) confirmButton.disabled = SIDES.some(needsCaptain);
+      if (confirmButton) confirmButton.disabled = SIDES.some((side) => needsCaptain(side) || incomplete(side));
     };
     // a player who left the match (5 player rule) cannot start again: the team starts the next set with five and the ghost
     const startingFor = (side) => {
@@ -296,6 +297,9 @@ export class LineupDialog {
       for (const id of lineup) if (state.out[side].has(id)) lineup = withGhost(lineup, id);
       return lineup;
     };
+    // The first set starts with an empty pie: the scorer or coach places every player. Later sets start from last set's lineup,
+    // which can be cleared with one button.
+    const initialFor = (side) => (previous ? startingFor(side) : Array(6).fill(null));
     const firstServer = state.toss?.serving ?? (previous ? otherSide(previous.firstServer) : null);
 
     const formations = { ...state.formation };
@@ -330,7 +334,7 @@ export class LineupDialog {
 
     const sideForm = (side) => {
       const team = match.team(side);
-      chosen[side] = [...startingFor(side)];
+      chosen[side] = [...initialFor(side)];
       const lineup = chosen[side];
       let picked = null; // the position (index) waiting for a player
       const court = h('div', { class: 'flex col', 'aria-label': `${team.name} lineup` });
@@ -355,12 +359,7 @@ export class LineupDialog {
               onChange: (e) => {
                 picked = null;
                 if (e.target.checked) lineup[5] = GHOST_ID;
-                else {
-                  const used = new Set(lineup);
-                  const replacement = team.players.find((p) => p.position !== 'L' && !used.has(p.id) && !state.out[side].has(p.id));
-                  if (replacement) lineup[5] = replacement.id;
-                  else e.target.checked = true; // nobody left to play in position 6
-                }
+                else lineup[5] = null; // position 6 is empty again: place a player there
                 draw();
               },
             }),
@@ -374,14 +373,14 @@ export class LineupDialog {
           gameCaptain[side] = null;
           captainBox.replaceChildren(h('p', { class: 'text-xs bold' }, `Captain on court: #${team.player(team.captainId).number}`));
         } else {
-          if (!lineup.includes(gameCaptain[side])) gameCaptain[side] = null;
+          if (!gameCaptain[side] || !lineup.includes(gameCaptain[side])) gameCaptain[side] = null;
           captainBox.replaceChildren(
             h('p', { class: 'text-xs bold' }, team.captainId ? `The captain (#${team.player(team.captainId).number}) is not in the lineup: appoint the captain on court.` : 'Appoint the captain on court.'),
             h(
               'div',
               { class: 'flex wrap gap-2' },
               lineup
-                .filter((id) => team.player(id).position !== 'L' && id !== GHOST_ID)
+                .filter((id) => id && team.player(id).position !== 'L' && id !== GHOST_ID)
                 .map((id) =>
                   h(
                     'button',
@@ -411,6 +410,26 @@ export class LineupDialog {
             COURT_LAYOUT.map((position) => {
               const index = position - 1;
               const player = team.player(lineup[index]);
+              if (!player) {
+                const selected = picked === index;
+                return {
+                  position,
+                  interactive: true,
+                  className: cx('is-empty', selected && 'is-selected'),
+                  attrs: { 'aria-pressed': selected ? 'true' : 'false', 'aria-label': `${team.name} position ${position}: empty` },
+                  onClick: () => {
+                    if (picked === null) picked = index;
+                    else if (picked === index) picked = null;
+                    else {
+                      [lineup[picked], lineup[index]] = [lineup[index], lineup[picked]]; // move a player into the empty position
+                      picked = null;
+                    }
+                    draw();
+                  },
+                  number: h('span', { class: 'text-xl bold text-muted' }, '+'),
+                  sub: [h('span', { class: 'text-xs text-muted' }, 'empty')],
+                };
+              }
               const isCaptain = captainId === player.id;
               const selected = picked === index;
               const isServer = position === 1 && side === firstServer;
@@ -467,9 +486,17 @@ export class LineupDialog {
           ),
         );
         bench.hidden = !available.length;
-        hint.textContent = picked === null ? 'Tap a position, then a bench player to put there, or another position to swap.' : `Position ${picked + 1} selected: tap a bench player or another position.`;
+        hint.textContent = lineup.every((id) => !id) ? 'The pie is empty: tap a position, then the bench player who starts there.' : picked === null ? 'Tap a position, then a bench player to put there, or another position to swap.' : `Position ${picked + 1} selected: tap a bench player or another position.`;
         drawFive();
         drawCaptain();
+      };
+      // Empty the pie to start over. Someone who left the match forces the ghost, which stays.
+      const clear = () => {
+        lineup.fill(null);
+        if (state.out[side].size) lineup[5] = GHOST_ID;
+        picked = null;
+        gameCaptain[side] = null;
+        draw();
       };
       redraw[side] = draw;
       draw();
@@ -481,6 +508,7 @@ export class LineupDialog {
         withFormation ? formationBlock(side, team) : null,
         fiveBox,
         court,
+        h('button', { class: 'btn btn-sm self-center', type: 'button', onClick: clear }, 'Clear lineup'),
         captainBox,
         h('span', { class: 'text-xs text-muted upper bold' }, 'Bench'),
         bench,
@@ -497,6 +525,7 @@ export class LineupDialog {
           class: 'flex col gap-3',
           onSubmit: (event) => {
             event.preventDefault();
+            if (sides.some(incomplete)) return; // every position needs a player
             const lineups = Object.fromEntries(SIDES.map((side) => [side, sides.includes(side) ? [...chosen[side]] : startingFor(side)]));
             // Formations first, so the log reads in order; only the ones that changed.
             for (const side of withFormation ? sides : []) {
