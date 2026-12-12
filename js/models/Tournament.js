@@ -44,7 +44,7 @@ export class Tournament {
    * `matchups` is optional: [[homeIndex, awayIndex], ...] into `teamNames`
    * (after blanks are dropped). Without it every team plays every other once.
    * `sources` (Map name -> Team) supplies rosters from the team library; other
-   * teams get a numbered default roster.
+   * teams start with an empty roster, filled in when their match is set up.
    */
   static create({ name, teamNames, config, matchups = null, sources = new Map(), venue = '', organizer = '', organizerLogo = '' }) {
     const names = teamNames.map((n) => n.trim()).filter(Boolean);
@@ -59,7 +59,7 @@ export class Tournament {
       venue,
       organizer,
       organizerLogo,
-      teams: names.map((n) => sources.get(n)?.snapshot() ?? Team.withDefaultRoster(n)),
+      teams: names.map((n) => sources.get(n)?.snapshot() ?? new Team({ name: n })),
     });
     if (matchups) tournament.setMatchups(matchups);
     else tournament.generateRoundRobin();

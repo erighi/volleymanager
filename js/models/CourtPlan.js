@@ -106,8 +106,8 @@ export class CourtPlan {
   createMatch(entry, role) {
     return Match.create({
       config: this.config,
-      home: Team.withDefaultRoster(entry.home),
-      away: Team.withDefaultRoster(entry.away),
+      home: new Team({ name: entry.home }), // rosters are entered at the court, before the match
+      away: new Team({ name: entry.away }),
       fixtureId: entry.fixtureId,
       details: new MatchDetails({
         date: entry.date ?? MatchDetails.nowLocal(),

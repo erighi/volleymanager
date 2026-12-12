@@ -46,3 +46,20 @@ Open points for the 0002 client update: the label `organizer` vs `shared` is set
 - Items keep their club name if the organizer later renames or removes the club.
 - Coach team link: `js/models/TeamLink.js` + `CoachView.teamLinkCard()`. Needs the coach's assigned team name (`profile.teamNames`, read from `teams`), available once the match has been opened online. Roster edits on a linked team stay in the coach's record.
 - Not built yet: a screen to register or change the club (the functions `accept_organizer_terms` / `set_organizer_club` exist and are tested), and unlinking a team.
+
+## Scope decision: scorer data only
+
+Only the scorer's official record is shared online (it keeps the record of tournaments and matches). A coach's scouting is personal: it is not uploaded, so it also needs no GDPR retention or deletion handling for now. Coaches still read the official stream and see their assigned team. Implemented in two places so one cannot undo the other by mistake: `EventSync` (`coachSharing`, default false) and migration 0002 (execute on `push_coach_events` revoked). To explore later: re-enable both, then decide what a coach may share (own team only, with whom, retention).
+
+## Later: coach data (not built, ideas to explore)
+
+Coach scouting is independent of tournaments: a coach may scout matches nobody manages online, and follows the same players across seasons. A big team may also have dedicated scouts who share data. Sketch:
+
+- Accounts carry capabilities (organizer, coach, ...), not exclusive types; one person can have several. A coach plan could be paid later.
+- Coach data lives in a **workspace**. Every coach has a personal one (a private vault: backup and several devices, no sharing); a team creates a shared one. Sharing means membership with a role (for example admin, head coach, scout, viewer). Row-Level Security keys on the workspace, so organizers and scorers never see it.
+- Scouting events fit the existing append-only model (author, device, server sequence). Unlike the official record there are several writers, so double counting needs a rule: attribute each event to its scout, and let the workspace choose who covers which match, or keep a session per scout.
+- Matches may be linked to an official or a local match, but do not have to be.
+- Minors and responsibility: the workspace owner takes on the same terms and retention duties as an organizer.
+- A club registered by an organizer is only a label today; decide later whether clubs and workspaces become one organisation entity.
+
+Today none of it is stored: coach sharing is off in the app (`coachSharing`) and in the database (execute on `push_coach_events` revoked).

@@ -112,9 +112,8 @@ select t.as_user('coach');
 select t.count_is('select 1 from public.matches', 1, 'the coach sees the match of their team');
 select t.count_is('select 1 from public.official_events', 3, 'and reads the official stream');
 select t.fails($$select * from public.push_official_events('00000000-0000-4000-8000-0000000000aa', 'x', '[{"id":"z","type":"point","t":1}]'::jsonb)$$, 'a coach cannot write official events');
-select t.count_is($$select 1 from public.push_coach_events('00000000-0000-4000-8000-0000000000aa', '00000000-0000-4000-8000-000000000011', 'tablet', '[{"id":"c1","type":"scout","t":5},{"id":"c2","type":"note","t":6}]'::jsonb) where outcome = 'accepted'$$, 2, 'coach writes to the coach stream');
-select t.fails($$select * from public.push_coach_events('00000000-0000-4000-8000-0000000000aa', '00000000-0000-4000-8000-000000000012', 'tablet', '[]'::jsonb)$$, 'not for the other team');
-select t.count_is('select 1 from public.coach_events', 2, 'the coach reads own events');
+select t.fails($$select * from public.push_coach_events('00000000-0000-4000-8000-0000000000aa', '00000000-0000-4000-8000-000000000011', 'tablet', '[{"id":"c1","type":"scout","t":5}]'::jsonb)$$, 'coach data cannot be shared online (disabled for now)');
+select t.count_is('select 1 from public.coach_events', 0, 'so nothing of a coach is stored');
 select t.count_is('select 1 from public.match_shares', 0, 'the coach sees no share tokens');
 select t.fails($$select public.create_share('00000000-0000-4000-8000-0000000000aa')$$, 'a coach cannot create share links');
 
