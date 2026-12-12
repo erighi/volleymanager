@@ -386,6 +386,12 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
   color: var(--c-muted);
   opacity: 0.85;
 }
+.slot.is-empty {
+  background: var(--c-raised);
+  color: var(--c-muted);
+  outline: 2px dashed color-mix(in srgb, var(--side) 45%, transparent);
+  outline-offset: -3px;
+}
 .slot.is-subbing {
   background: color-mix(in srgb, var(--side) 46%, var(--c-raised));
 }

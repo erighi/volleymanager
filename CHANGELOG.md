@@ -2,6 +2,21 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.110.0
+
+- Live sync through Supabase (optional; the app still works fully offline). Settings has a new "Live sync" section: project URL, public anon key, sign in with an emailed code (invited users only), "Sync now".
+- Scorer: events go to the official log on the server in order, in the background. Offline they wait on the device; the match screen shows "n events not sent yet", or why the server refused them. Share live link makes a spectator link and QR code.
+- Coach: reads the official log live and keeps its own scouting log on the server (own team only).
+- Spectator: opening a link (#/watch/<token>) joins the match with no account; only public events are delivered, live.
+- Scorer takeover: an admin reassigns the match; the new device opens it, replays the log and continues; the old device is told it is no longer the scorer and keeps its unsent events.
+- Schedule (tournaments, planned matches) can sync through the server as well as Drive. A coach only receives it.
+- Home screens (scorer, coach, spectator) have two tabs: **On this device** and **Online**. Local matches and tournaments stay as they are and are never sent anywhere. The Online tab holds what an organizer shared with you, what you published and what you watch by link, each labelled; it has a Refresh button and, when not signed in, a pointer to Settings.
+- Publishing is explicit: "Publish online" on a local match (not yet started) or tournament, with a confirmation that names and numbers are stored on the server. Only published items are sent by the online schedule sync; if publishing fails the item stays local.
+- The Online tab keeps things apart: **Personal**, one group per **Club**, **Assigned to you** and **Watching**. Where a published item belongs (personal or the club registered on the organizer account) is chosen when publishing and cannot change afterwards; the server checks the club is yours.
+- Coach teams: a coach assigned to a team in an online match can use the team of the same name from their own library (same players, same stats), add it from the match's players if they have none, or copy a request asking the organizer to correct the name. Names are compared without case, accents or spacing. The link is kept in the coach's own record, so the shared match info is untouched; it can only be set before the coach records anything.
+- Lineup: the pie is empty at the first set, so every player is placed on purpose (Confirm stays disabled until all six slices are filled; Suggest lineup still fills it). Later sets start from the previous set's lineup, with a **Clear lineup** button on each team to empty it. When a player has left the match (5 player rule) the ghost stays in position 6.
+- supabase-js 2.119.0 is vendored (vendor/) and cached by the service worker. Database migration in supabase/migrations/0001_init.sql.
+
 ## 0.109.0
 
 - Spectator: new Events tab listing timeouts, substitutions, cards and remarks, newest first, each with the set, the score and the time, for example "Set 1 · 15–15 · Yellow card for Team A player #4". Private coach notes are not shown.

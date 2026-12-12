@@ -210,3 +210,18 @@ Rules of thumb:
 ## Not included yet
 
 Playoff brackets, libero and detailed rotation-fault checks, live sync and file sharing between devices, CSV export, behaviour for the 5 player rule and MVP, and what happens when the time limit runs out.
+
+
+## Live sync (Supabase, optional)
+
+Offline-first stays the rule: scoring never waits for the network. With a Supabase project the same events are also shared.
+
+Setup, once:
+
+1. Create a project in an EU region. In the SQL editor run `supabase/migrations/0001_init.sql`.
+2. Authentication: enable Email and turn **off** "Allow new users to sign up" (accounts are invited). In the *Magic Link* and *Confirm signup* email templates include `{{ .Token }}` so the email carries a 6 digit code; the app signs in with that code (a link opened in a mail app cannot reach an installed PWA).
+3. Create the owner's account (Authentication > Users > Invite), then run the commented seed at the end of the migration to make that user `admin`.
+4. As admin, create profiles for the other users (`scorer` or `coach`), teams, and coach assignments (`Backend.admin.*`, or the table editor). Give each match its two team ids (`matches.home_team_id`, `away_team_id`) so coaches can see it.
+5. In the app: Settings > Live sync: paste the project URL and the **anon** key (never the service_role key; the app refuses it).
+
+Code map: `js/core/Backend.js` (client, auth, RPC wrappers, schedule in the Drive shape), `js/models/EventSync.js` (outbox, upload, catch-up, live, spectator), `js/views/WatchView.js` (spectator link). Tests: `tests/backend.test.js`, `tests/eventsync.test.js` run against fakes of the client and of the server rules.
