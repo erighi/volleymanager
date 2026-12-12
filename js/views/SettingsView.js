@@ -36,7 +36,61 @@ export class SettingsView extends View {
       this.#appearance(),
       this.#rulesets(),
       Backup.supports(this.role.id) ? this.#backup() : null,
+      this.#online(),
       this.#about(),
+    );
+  }
+
+
+  /** Live sync: the project URL and public key, sign-in with an emailed code, what is waiting to be sent. */
+  #online() {
+    const { backend, eventSync } = this.ctx;
+    const url = h('input', { class: 'input', type: 'url', 'aria-label': 'Project URL', placeholder: 'https://abcd.supabase.co', value: backend.url, autocomplete: 'off' });
+    const key = h('input', { class: 'input', type: 'text', 'aria-label': 'Anon key', placeholder: 'public anon key', value: backend.anonKey, autocomplete: 'off' });
+    const email = h('input', { class: 'input', type: 'email', 'aria-label': 'Email', autocomplete: 'email' });
+    const code = h('input', { class: 'input', type: 'text', inputmode: 'numeric', 'aria-label': 'Code from the email', autocomplete: 'one-time-code' });
+    const run = async (button, work) => {
+      button.disabled = true;
+      try {
+        backend.configure({ url: url.value, anonKey: key.value });
+        await work();
+      } catch (error) {
+        Toast.error(error.message);
+      } finally {
+        button.disabled = false;
+      }
+    };
+    const send = h('button', { class: 'btn btn-sm', onClick: () => run(send, async () => { await backend.sendCode(email.value); Toast.show('Code sent. Type it below.'); }) }, 'Email me a code');
+    const verify = h('button', { class: 'btn btn-primary btn-sm', onClick: () => run(verify, async () => { await backend.verifyCode(email.value, code.value); Toast.show('Signed in'); this.refresh(); }) }, 'Sign in');
+    const syncNow = h('button', { class: 'btn btn-sm grow', onClick: () => run(syncNow, async () => {
+      await backend.refreshProfile();
+      const sent = await eventSync.flushAll();
+      const { pulled, pushed } = await this.ctx.backendSchedule.sync();
+      const count = (o) => o.tournaments + o.matches;
+      Toast.show(`Sent ${sent.reduce((n, r) => n + r.accepted, 0)} events. Schedule: ${count(pulled)} received, ${count(pushed)} sent`);
+      this.refresh();
+    }) }, 'Sync now');
+    const waiting = eventSync.unsynced();
+    const profile = backend.profile;
+    return h(
+      'section',
+      { class: 'card flex col gap-2', 'aria-label': 'Live sync' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'Live sync'),
+      h('span', { class: 'text-xs text-muted' }, 'Shares a match between devices through your Supabase project. Scoring works without it: events wait on this device until they can be sent. Use the anon (public) key only.'),
+      h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Project URL'), url),
+      h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Anon key'), key),
+      profile
+        ? h('div', { class: 'flex col gap-2' },
+            h('span', { class: 'text-sm', 'aria-label': 'Signed in as' }, `Signed in as ${profile.displayName || 'you'} (${profile.role})`),
+            h('div', { class: 'flex gap-2' }, syncNow, h('button', { class: 'btn btn-ghost btn-sm', onClick: async () => { await backend.signOut(); this.refresh(); } }, 'Sign out')))
+        : h('div', { class: 'flex col gap-2' },
+            h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Email (an admin must have invited you)'), email),
+            send,
+            h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Code from the email'), code),
+            verify),
+      waiting.length
+        ? h('span', { class: 'text-xs text-danger', role: 'status', 'aria-label': 'Waiting to send' }, `${waiting.reduce((n, w) => n + w.pending + w.rejected.length, 0)} events waiting or refused on this device. Open the match to see why.`)
+        : null,
     );
   }
 

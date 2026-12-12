@@ -11,6 +11,9 @@ import { Tabs } from '../components/Tabs.js';
 import { EndSetEarlyDialog, FivePlayersDialog, RemarkDialog, RemovePointsDialog, LineupDialog, MatchDetailsDialog, MatchRecapDialog, PhaseReviewDialog, SetRecapDialog, SwitchSidesDialog, TossDialog } from '../ui/dialogs.js';
 import { SIDES } from '../models/constants.js';
 import { Toast } from '../ui/Toast.js';
+import { Modal } from '../ui/Modal.js';
+import { QrCode } from '../core/QrCode.js';
+import { QrImage } from '../components/QrImage.js';
 
 /**
  * Everything the scorer and coach screens have in common. Subclasses fill in
@@ -44,6 +47,11 @@ export class MatchView extends View {
       .own(this.controller.on('error', (message) => Toast.error(message)))
       .own(this.selection.on('change', () => this.refresh()))
       .own(this.matches.on('change', ({ external }) => external && this.controller.reload()));
+    // Stay current with the server in the background; a failure never reaches the match screen.
+    if (ctx.eventSync) {
+      this.own(ctx.eventSync.open(this.role.id, params.id));
+      this.own(ctx.eventSync.on('change', () => (this.#updateSyncNote(), this.onSyncChange())));
+    }
   }
 
   // ---- hooks ------------------------------------------------------------
@@ -72,6 +80,30 @@ export class MatchView extends View {
   courtFooter() {
     return null;
   }
+  /** Whether this screen can hand out a live spectator link (the scorer's, when signed in to the backend). */
+  get canShare() {
+    return false;
+  }
+  /** Make a spectator link for this match and show it with its QR code. */
+  async #share() {
+    try {
+      const token = await this.ctx.eventSync.share(this.match.id);
+      const link = `${window.location.origin}${window.location.pathname}#/watch/${token}`;
+      const qr = QrCode.fits(link) ? QrCode.encode(link) : null;
+      Modal.open('Live link for spectators', () =>
+        h(
+          'div',
+          { class: 'flex col gap-3 items-center text-center' },
+          qr ? new QrImage(qr, 'QR code of the live link', { class: 'qr-image' }).render() : null,
+          h('input', { class: 'input', readonly: true, value: link, 'aria-label': 'Live link', onFocus: (e) => e.target.select() }),
+          h('span', { class: 'text-xs text-muted' }, 'Anyone with this link sees the score, lineups, timeouts, substitutions and cards live. Teams appear with the names and numbers on the roster. Coach notes and scouting are never shared.'),
+        ),
+      );
+    } catch (error) {
+      Toast.error(error.message);
+    }
+  }
+
   /** Whether the end of the match brings up the match recap (with notes). Only the scorer's screen does. */
   get hasMatchRecap() {
     return false;
@@ -173,13 +205,30 @@ export class MatchView extends View {
           }).render(),
           this.#panel(),
         ]
-      : [this.#flow(), this.rosterSignatures(), this.#details()];
+      : [this.teamLinkCard(), this.#flow(), this.rosterSignatures(), this.#details()];
     return h(
       'div',
       { class: 'flex col' },
       this.#header(),
       h('main', { class: 'flex col gap-4 p-4 mx-auto w-full max-w-lg' }, ...main),
     );
+  }
+
+  /** "3 events not sent yet" or why the server refused them; empty when everything is on the server (or sync is off). */
+  #syncNote() {
+    const { eventSync, backend } = this.ctx;
+    const role = this.role.follows ? null : this.role.id;
+    if (!role || !backend?.canSync) return null;
+    const s = eventSync.status(role, this.match.id);
+    const text = s.blocked ? `Not sent: ${s.blocked}` : s.rejected.length ? `${s.rejected.length} event${s.rejected.length === 1 ? '' : 's'} refused by the server: ${s.rejected[0].reason}` : s.pending ? `${s.pending} event${s.pending === 1 ? '' : 's'} not sent yet (kept on this device)` : s.diverged ? `${s.diverged} undone event${s.diverged === 1 ? ' is' : 's are'} still in the shared log` : '';
+    return h('span', { class: cx('text-xs', s.blocked || s.rejected.length ? 'text-danger' : 'text-muted'), role: 'status', 'aria-label': 'Sync status', 'data-sync-note': '' }, text);
+  }
+
+  #updateSyncNote() {
+    const note = this.element?.querySelector('[data-sync-note]');
+    const next = this.#syncNote();
+    if (note && next) note.replaceWith(next);
+    else if (note || next) this.refresh();
   }
 
   #header() {
@@ -197,6 +246,7 @@ export class MatchView extends View {
         h('span', { class: 'grow truncate bold text-sm' }, this.match.title),
         h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
       ),
+      this.#syncNote(),
       new Breadcrumbs(this.match, (item) => PhaseReviewDialog.open(this.match, item, { sides: this.lineupSides() }), {
         sheetHref: this.hasScoresheet ? role.href('match', this.match.id, 'scoresheet') : null,
       }).render(),
@@ -236,6 +286,7 @@ export class MatchView extends View {
       // where the details box is not shown, the details are edited from here
       this.courtsUnderScore ? h('button', { class: 'btn btn-sm', onClick: () => MatchDetailsDialog.open(this.controller) }, 'Match details') : null,
       h('button', { class: 'btn btn-sm', onClick: () => RemarkDialog.open(this.controller) }, 'Remarks'),
+      this.canShare && this.ctx.backend?.canSync ? h('button', { class: 'btn btn-sm', onClick: () => this.#share() }, 'Share live link') : null,
       live ? h('button', { class: 'btn btn-sm', onClick: () => RemovePointsDialog.open(this.controller) }, 'Remove points') : null,
       live && this.match.config.fivePlayerRule && this.#someoneHasSix() ? h('button', { class: 'btn btn-sm', onClick: () => FivePlayersDialog.open(this.controller) }, '5 players') : null,
       live ? h('button', { class: 'btn btn-danger btn-sm', onClick: () => EndSetEarlyDialog.open(this.controller) }, 'End set early') : null,
@@ -249,6 +300,14 @@ export class MatchView extends View {
   }
 
   /** A section to sign the rosters in. Only the scorer has one. */
+  /** The sync state changed (events sent, team name learned). Screens that show something derived from it can refresh. */
+  onSyncChange() {}
+
+  /** Before the match starts: the coach's chance to use a team from their own library (CoachView). */
+  teamLinkCard() {
+    return null;
+  }
+
   rosterSignatures() {
     return null;
   }

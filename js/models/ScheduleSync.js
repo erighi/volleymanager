@@ -25,7 +25,11 @@ export class ScheduleSync {
    * @param {string[]} options.roles   the roles whose records tell whether a match has started
    * @param {EventEmitter[]} [options.notify]  repositories to emit `change` on after a pull
    */
-  constructor({ store, drive, integrity = null, roles = ['scorer', 'coach'], notify = [], now = () => Date.now() }) {
+  constructor({ store, drive, integrity = null, roles = ['scorer', 'coach'], notify = [], now = () => Date.now(), key = 'vk.drive.lastSync', onItem = null, canPush = () => true, clubOf = () => null }) {
+    this.clubOf = clubOf; // (kind, id) => the club an item is published under, or null for personal
+    this.canPush = canPush; // (kind, id) => boolean: only items that may leave the device are sent (online sync: the ones the user published)
+    this.onItem = onItem; // (kind, id, as) for every item that exists on the remote side: the app uses it to label items as online
+    this.key = key;
     this.store = store;
     this.drive = drive;
     this.integrity = integrity; // checks and signs the files (see Integrity)
@@ -35,7 +39,7 @@ export class ScheduleSync {
   }
 
   get lastSync() {
-    return this.store.read('vk.drive.lastSync', null);
+    return this.store.read(this.key, null);
   }
 
   #hasStarted(id) {
@@ -51,9 +55,9 @@ export class ScheduleSync {
   async sync() {
     const remote = await this.#readRemote();
     const pulled = this.#pull(remote);
-    const pushed = await this.#push(remote);
+    const pushed = this.drive.readOnly ? { tournaments: 0, matches: 0 } : await this.#push(remote); // a role that cannot write the schedule (a coach on the backend) only pulls
     const rejected = [...remote.values()].filter((r) => r.rejected).map((r) => r.name); // files that failed the integrity check
-    this.store.write('vk.drive.lastSync', new Date(this.now()).toISOString());
+    this.store.write(this.key, new Date(this.now()).toISOString());
     this.notify.forEach((target) => target.emit('change', { info: true, external: true }));
     return { pulled, pushed, rejected };
   }
@@ -84,6 +88,7 @@ export class ScheduleSync {
     for (const { doc, rejected } of remote.values()) {
       if (rejected) continue;
       const item = doc.item;
+      this.onItem?.(doc.kind, item.id, doc.origin?.mine ? { as: 'owner', club: doc.origin.club ?? null } : { as: 'assigned', from: doc.origin?.club ?? null });
       if (doc.kind === 'tournament') {
         const at = tournaments.findIndex((t) => t.id === item.id);
         const local = tournaments[at];
@@ -115,17 +120,25 @@ export class ScheduleSync {
     const send = async (name, kind, item) => {
       const known = remote.get(name);
       if (known?.rejected && !['unsigned', 'modified'].includes(known.status)) return false; // another passphrase: never overwrite their file
-      if (known && !known.rejected && stamp(known.doc.item) >= stamp(item)) return false;
-      const doc = this.integrity ? await this.integrity.seal({ format: FORMAT, kind, item }) : { format: FORMAT, kind, item };
+      if (known && !known.rejected && stamp(known.doc.item) >= stamp(item)) {
+        this.onItem?.(kind, item.id, { as: 'assigned' }); // already on the server; the pull above has the real origin
+        return false;
+      }
+      const club = this.clubOf(kind, item.id);
+      const body = { format: FORMAT, kind, item, ...(club ? { club } : {}) };
+      const doc = this.integrity ? await this.integrity.seal(body) : body;
       if (known) await this.drive.update(known.fileId, doc);
       else await this.drive.upload(name, doc);
+      this.onItem?.(kind, item.id, { as: 'owner', club: this.clubOf(kind, item.id) ?? null });
       return true;
     };
     for (const t of this.store.read('vk.tournaments', [])) {
+      if (!this.canPush('tournament', t.id)) continue;
       const plan = { ...t, updatedAt: stamp(t), fixtures: t.fixtures.map(({ matchId, ...fixture }) => ({ ...fixture, matchId: null })) }; // match ids are per device
       if (await send(`${TOURNAMENT}${t.id}.json`, 'tournament', plan)) done.tournaments += 1;
     }
     for (const m of this.#scheduledMatches()) {
+      if (!this.canPush('match', m.id)) continue;
       if (await send(`${MATCH}${m.id}.json`, 'match', { ...m, updatedAt: stamp(m) })) done.matches += 1;
     }
     return done;
