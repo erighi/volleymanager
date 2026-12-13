@@ -7,7 +7,7 @@ import { MatchLibrary } from '../js/models/MatchLibrary.js';
 import { PlayerLibrary } from '../js/models/PlayerLibrary.js';
 import { Team } from '../js/models/Team.js';
 import { TeamLibrary } from '../js/models/TeamLibrary.js';
-import { createFromMatch, linkLibraryTeam, normalizeName, planTeamLink, renameRequest, sameName } from '../js/models/TeamLink.js';
+import { linkLibraryTeam, normalizeName, planTeamLink, renameRequest, sameName } from '../js/models/TeamLink.js';
 
 const setup = () => {
   const store = new JsonStore(new MemoryStorage());
@@ -43,15 +43,12 @@ test('with a same-named team in the library the coach can use it; the plan says 
   assert.deepEqual([plan.kind, plan.side, plan.local.id], ['link', 'home', mine.id]);
 });
 
-test('no team of that name in the library: add one from the players listed for the match', () => {
+test('no team of that name in the library: the coach adds their own; the organizer\'s roster is never copied', () => {
   const { match, teams } = setup();
   const plan = planTeamLink({ match, assignedName: 'Wolves', library: teams.all() });
   assert.deepEqual([plan.kind, plan.side], ['create', 'away']);
-  const saved = createFromMatch(match, 'away', teams);
-  assert.equal(teams.all().length, 1);
-  assert.equal(saved.players.length, 6);
-  assert.equal(match.isLinked, true);
-  assert.equal(match.away.sourceId, saved.id, 'the match team is a snapshot of the new library team');
+  assert.equal(teams.all().length, 0, 'nothing was added to the coach library');
+  assert.equal(match.isLinked, false);
 });
 
 test('a name that is not on the match asks for a name update instead of guessing', () => {

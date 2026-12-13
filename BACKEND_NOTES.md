@@ -63,3 +63,36 @@ Coach scouting is independent of tournaments: a coach may scout matches nobody m
 - A club registered by an organizer is only a label today; decide later whether clubs and workspaces become one organisation entity.
 
 Today none of it is stored: coach sharing is off in the app (`coachSharing`) and in the database (execute on `push_coach_events` revoked).
+
+## Coach and scouting data: direction for later (not built)
+
+Scouting belongs to the coach or the team, not to a tournament: a coach may scout events nobody online manages, follow the same players over seasons, and a big team may have dedicated scouts who share data. Nothing is uploaded today (see the scope decision above).
+
+Shape to aim for:
+- Ownership by a **scouting workspace** (a coach's private one, or a team's shared one), not by a match or tournament. Accounts hold capabilities (organizer, coach, scout), not exclusive types.
+- Members with roles in a workspace, for example head coach (manages members and sees everything), scout (adds data), analyst (reads). Invitations by email, revocable.
+- Each scout writes their own append-only stream, as the scorer does today, and a match's scouting is the union of the streams. No merge conflicts, the author is always known, and two scouts can work on one match live.
+- Optional link from scouting to an official match; not required.
+- The workspace (the team or club) owns the data, so a departing scout leaves it behind, and the workspace is the party responsible for the rosters it holds (minors): terms, retention and deletion at that level.
+- A natural place for a paid plan later.
+- First step when explored: a private workspace with backup and use on several devices, before any sharing.
+
+## Plans (direction, not built)
+
+Four plans: **Free** (everything local, export to the user's own Google Drive), **Backup** (single user, online backup), **Coach & Scouts** (team scouting workspace), **Organizer** (tournaments, scorers, scoresheets). Today only the organizer exists, appointed by hand with `organizers.plan = 'test'`.
+
+Suggested shape: the plan is a bundle of features granted to an account (an `entitlements` table: user, feature, until, source), not an exclusive account type, so one person can hold Organizer and Coach & Scouts, a manual grant or trial is the same mechanism as a paid one, and the app and the database ask "may this account do X" instead of "what plan is it". People invited by an organizer to score or coach a match need only an account, not a plan.
+
+Order that costs least: Backup first (a per-user snapshot of the existing export file in private storage, no live sync, reusing Backup/Integrity), then generalise the organizer's manual grant into entitlements, then the scouting workspace.
+
+## Scorer devices do not keep organizer data (0.114.0)
+
+Rule: data belongs to the organizer, so a scorer assigned a match holds it only as long as needed (`js/models/Retention.js`): removed when assigned (not owned), uploaded by this device, nothing pending or refused, the match has ended and the grace period (1 hour, `GRACE_MS`) has passed, and no screen has it open. Also excluded from exports and the Drive backup. This protects the organizer's rosters (minors) from lingering on personal phones; a coach's own scouting and library are theirs and untouched.
+
+Limits, to be honest about: it removes the app's copy, it cannot stop screenshots, printouts, or a device that never reconnects (unsent events are deliberately kept). A device that stays offline keeps its data until it syncs. Removing data when an assignment is revoked is not built (needs the server list on each sync). The assigned scorer can still read the whole tournament record (`tournaments.data`) on the server; restricting it to their own matches is open. Matches watched by spectator link are not purged yet. Coaches read the official record into their device; whether that copy should also expire is undecided.
+
+## Looking at removed matches (0.115.0) and the scoresheet question
+
+The assigned scorer reads a finished match straight from the server (`RemoteMatches`, in-memory library, discarded on reload). Removed matches are tombstoned by id (`vk.purged`) so `ScheduleSync` does not re-pull them. Fixes a flaw in 0.114.0: a refresh would have copied the match back, and it would then never have qualified for removal.
+
+Open, not a technical question: whether a match scoresheet counts as a public document. Not decided here and not legal advice. Points to settle with the federation's regulations or a data-protection adviser: results and standings are commonly published, a full sheet with names, numbers, signatures and sanctions is personal data even when an organizer chooses to publish it; GDPR still applies to published data (legal basis, purpose, retention); minors raise the bar. The app already lets the organizer's scorer choose what spectators see (`publishInfo`); a per-tournament setting (results only, or names and numbers) and a retention period for finished matches would follow from the answer.

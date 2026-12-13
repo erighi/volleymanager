@@ -14,7 +14,7 @@ import { Court } from '../components/Court.js';
 import { MatchClock } from '../components/MatchClock.js';
 import { targetText } from '../components/Scoreboard.js';
 import { MatchView } from './MatchView.js';
-import { createFromMatch, linkLibraryTeam, planTeamLink, renameRequest } from '../models/TeamLink.js';
+import { linkLibraryTeam, planTeamLink, renameRequest } from '../models/TeamLink.js';
 
 /**
  * The coach's own record of the match: scouting and set management.
@@ -65,8 +65,8 @@ export class CoachView extends MatchView {
     }
     if (plan.kind === 'create') {
       return card(
-        `You are assigned to ${plan.assignedName}, and you have no team with this name. Add it to your teams with the players listed for this match; you can edit it afterwards.`,
-        h('button', { class: 'btn btn-side btn-sm', onClick: () => apply(() => createFromMatch(match, plan.side, ctx.teams)) }, 'Add team and use it'),
+        `You are assigned to ${plan.assignedName}, and you have no team with this name. The match roster belongs to the organizer and is not copied: create the team in your own teams with exactly this name and your own players, then come back and use it.`,
+        h('a', { class: 'btn btn-side btn-sm', href: this.role.href('teams') }, 'Open my teams'),
       );
     }
     const request = renameRequest({ ...plan, matchTitle: match.title });

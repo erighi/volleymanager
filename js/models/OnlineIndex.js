@@ -77,6 +77,19 @@ export class OnlineIndex extends EventEmitter {
     this.emit('change', { kind, id });
   }
 
+  /**
+   * True for what belongs to someone else's organizer account: items assigned to you and matches you only watch. They are
+   * shown and used here, but never exported, backed up or kept after the assignment ends.
+   */
+  restricted(kind, id) {
+    const as = this.as(kind, id);
+    return as === 'assigned' || as === 'spectator';
+  }
+
+  restrictedIds(kind) {
+    return Object.keys(this.#read()[`${kind}s`] ?? {}).filter((id) => this.restricted(kind, id));
+  }
+
   /** Split a list of items (anything with an `id`) into { local, online }. */
   split(kind, items) {
     const online = [];

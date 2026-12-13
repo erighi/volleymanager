@@ -1,4 +1,3 @@
-import { Team } from './Team.js';
 import { DomainError } from './errors.js';
 
 /**
@@ -28,7 +27,7 @@ export const sameName = (a, b) => normalizeName(a) !== '' && normalizeName(a) ==
  *   linked   already using a library team in this match
  *   locked   the coach has already recorded events: the roster can no longer change
  *   link     a library team has the same name: use it
- *   create   no library team of that name: add one from the players listed for this match
+ *   create   no library team of that name: the coach adds their own (players they enter themselves; the organizer's roster is not copied)
  *   rename   the match lists this team under another name: ask the organizer to correct it
  *   none     nothing to do (no assigned team known)
  */
@@ -45,16 +44,6 @@ export function planTeamLink({ match, assignedName, library }) {
 /** Use a library team in this match: a snapshot, so the library team keeps its player ids (and so the stats). */
 export function linkLibraryTeam(match, side, libraryTeam) {
   match.linkTeam(side, libraryTeam.snapshot());
-}
-
-/** No library team of that name: save the match's players as a new library team, then use it. Returns the library team. */
-export function createFromMatch(match, side, teams) {
-  const listed = match[side];
-  const team = new Team({ name: listed.name, players: listed.players.map((p) => p.toJSON()), captainId: listed.captainId });
-  teams.save(team);
-  const saved = teams.get(team.id);
-  linkLibraryTeam(match, side, saved);
-  return saved;
 }
 
 /** The text a coach sends to ask for a name correction. */

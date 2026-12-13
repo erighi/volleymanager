@@ -101,3 +101,18 @@ test('bad files are refused without touching the device', () => {
 test('spectators have no backup', () => {
   assert.equal(Backup.supports('spectator'), false);
 });
+
+test('a scorer\'s backup leaves out what belongs to an organizer', async () => {
+  const { Backup } = await import('../js/models/Backup.js');
+  const { JsonStore, MemoryStorage } = await import('../js/core/Storage.js');
+  const store = new JsonStore(new MemoryStorage());
+  store.write('vk.matches', [{ id: 'mine', home: {}, away: {} }, { id: 'organizers', home: {}, away: {}, tournamentId: null }, { id: 'in-tournament', home: {}, away: {}, tournamentId: 't1' }]);
+  store.write('vk.records.scorer', { mine: { events: [{ id: 'a' }], meta: {} }, organizers: { events: [{ id: 'b' }], meta: {} }, 'in-tournament': { events: [], meta: {} } });
+  store.write('vk.tournaments', [{ id: 't1', name: 'Theirs' }]);
+  const file = Backup.create(store, 'scorer', { exclude: { matches: ['organizers'], tournaments: ['t1'] } });
+  assert.deepEqual(file.data.matches.map((m) => m.id), ['mine']);
+  assert.deepEqual(Object.keys(file.data.records), ['mine']);
+  assert.deepEqual(file.data.tournaments, []);
+  assert.throws(() => Backup.create(store, 'scorer', { matchId: 'organizers', exclude: { matches: ['organizers'] } }), /belongs to its organizer/);
+  assert.equal(Backup.create(store, 'scorer').data.matches.length, 3, 'nothing is withheld by default');
+});

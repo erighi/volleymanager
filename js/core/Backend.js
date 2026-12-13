@@ -340,6 +340,11 @@ export class Backend {
     return row ? { home: row.home_team_id, away: row.away_team_id, scorerId: row.scorer_id, status: row.status } : null;
   }
 
+  /** The info of matches by id (only those the caller may read): for looking at a match without keeping it on the device. */
+  async matchInfos(ids) {
+    return (await this.#run((c) => c.from('matches').select('id, info').in('id', ids))) ?? [];
+  }
+
   /** What spectators may see of a match. The scorer decides what goes in (names and numbers as published). */
   async publishInfo(matchId, publicInfo) {
     await this.#run((c) => c.from('matches').update({ public_info: publicInfo }).eq('id', matchId));

@@ -233,6 +233,7 @@ export class ScoreSheet extends Component {
     const none = () => Array(6).fill(null);
     return {
       number,
+      blank: true, // not started: no team names yet, they are filled in when the set starts
       startedAt: null,
       endedAt: null,
       winner: null,
@@ -442,17 +443,18 @@ export class ScoreSheet extends Component {
 
   #team(set, side, entries, part = 'full') {
     const team = this.match.team(side);
+    const name = set.blank ? '' : team.name; // a set that has not started has no team names
     const timeouts = entries.filter((e) => e.type === 'timeout' && e.side === side);
     const subs = entries.filter((e) => e.type === 'sub' && e.side === side);
     const { marks, ins } = this.#subScores(set, side, subs);
     const serves = this.#serves(set, side, entries);
     return h(
       'div',
-      { class: `side-${side} flex col gap-2 border-t pt-2`, 'aria-label': part === 'before' ? `${team.name} before the change of sides in set ${set.number}` : `${team.name} in set ${set.number}` },
+      { class: `side-${side} flex col gap-2 border-t pt-2`, 'aria-label': set.blank ? `Team box in set ${set.number}` : part === 'before' ? `${team.name} before the change of sides in set ${set.number}` : `${team.name} in set ${set.number}` },
       h(
         'div',
         { class: 'flex items-center justify-between gap-2' },
-        h('span', { class: 'text-sm bold text-side' }, team.name),
+        h('span', { class: 'text-sm bold text-side' }, name),
         this.#service(set, side),
       ),
       h(

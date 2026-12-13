@@ -42,6 +42,12 @@ export class SettingsView extends View {
   }
 
 
+  /** A scorer holds assigned matches for their organizer: they are left out of every export and backup. A coach's own data is theirs, so nothing is withheld for a coach. */
+  #withheld() {
+    const online = this.ctx.online;
+    return this.role.id === 'scorer' && online ? { matches: online.restrictedIds('match'), tournaments: online.restrictedIds('tournament') } : { matches: [], tournaments: [] };
+  }
+
   /** Live sync: the project URL and public key, sign-in with an emailed code, what is waiting to be sent. */
   #online() {
     const { backend, eventSync } = this.ctx;
@@ -98,7 +104,8 @@ export class SettingsView extends View {
   #backup() {
     const { store } = this.ctx;
     const role = this.role.id;
-    const matches = this.ctx.matches.infos();
+    const exclude = this.#withheld();
+    const matches = this.ctx.matches.infos().filter((m) => !exclude.matches.includes(m.id));
     const pick = h(
       'select',
       { class: 'input', 'aria-label': 'Match to export' },
@@ -110,12 +117,12 @@ export class SettingsView extends View {
       { class: 'card flex col gap-3', 'aria-label': 'Backup and recovery' },
       h('h2', { class: 'text-sm upper text-muted bold' }, 'Backup and recovery'),
       h('p', { class: 'text-sm' }, `The ${this.role.label} backup holds ${own}, plus the matches, tournaments and rulesets they belong to. Scores and stats are rebuilt by replaying the saved events when you import it.`),
-      h('button', { class: 'btn btn-primary btn-sm', onClick: () => this.#download(Backup.create(store, role)) }, 'Export all data'),
+      h('button', { class: 'btn btn-primary btn-sm', onClick: () => this.#download(Backup.create(store, role, { exclude })) }, 'Export all data'),
       matches.length
-        ? h('div', { class: 'flex gap-2' }, h('div', { class: 'grow' }, pick), h('button', { class: 'btn btn-sm', onClick: () => this.#download(Backup.create(store, role, { matchId: pick.value })) }, 'Export match'))
+        ? h('div', { class: 'flex gap-2' }, h('div', { class: 'grow' }, pick), h('button', { class: 'btn btn-sm', onClick: () => this.#download(Backup.create(store, role, { matchId: pick.value, exclude })) }, 'Export match'))
         : null,
       h('label', { class: 'btn btn-sm self-center' }, 'Import a backup', h('input', { type: 'file', accept: 'application/json,.json', class: 'file-hidden', 'aria-label': 'Backup file', onChange: (e) => this.#import(e.target) })),
-      h('span', { class: 'text-xs text-muted' }, 'Importing adds to this device. Matches with the same id are replaced by the file; nothing else is removed.'),
+      h('span', { class: 'text-xs text-muted' }, 'Importing adds to this device. Matches with the same id are replaced by the file; nothing else is removed. Matches and tournaments assigned to you by an organizer are never included: they belong to the organizer.'),
       this.#protection(),
       this.#drive(),
     );
@@ -168,7 +175,7 @@ export class SettingsView extends View {
       }
     };
     const backUp = h('button', { class: 'btn btn-primary btn-sm grow', onClick: () => run(backUp, async () => {
-      const backup = await this.ctx.integrity.seal(Backup.create(store, role));
+      const backup = await this.ctx.integrity.seal(Backup.create(store, role, { exclude: this.#withheld() }));
       const file = await drive.upload(Backup.fileName(backup), backup);
       Toast.show(`Saved ${file.name} in the Drive folder "${drive.folderName}"`);
     }) }, 'Back up to Drive');
@@ -353,6 +360,18 @@ export class SettingsView extends View {
           onChange: (viewType) => settings.set({ viewType }),
         }).render(),
         h('span', { class: 'text-xs text-muted' }, 'Compact tightens spacing. More view types will be added after testing.'),
+      ),
+      h(
+        'div',
+        { class: 'flex col gap-2' },
+        h('span', { class: 'text-sm' }, 'Player names on the court'),
+        new Segmented({
+          label: 'Player names on the court',
+          options: [{ id: 'off', label: 'Numbers only' }, { id: 'on', label: 'Numbers and names' }],
+          value: settings.showNames ? 'on' : 'off',
+          onChange: (id) => settings.set({ showNames: id === 'on' }),
+        }).render(),
+        h('span', { class: 'text-xs text-muted' }, 'The shirt number is what you read during play. Names can be shown under it on every court and lineup.'),
       ),
     );
   }

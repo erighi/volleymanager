@@ -26,3 +26,27 @@ test('every slice stays inside the circle and its box centre is inside its own w
     assert.ok(inside, `slice ${position}: box centre inside the wedge`);
   }
 });
+
+test('the replaced player\'s number has a corner of its own in every slice: the lower end, inside the wedge', () => {
+  const inside = (polygon, [x, y]) => {
+    let hit = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
+      const [xi, yi] = polygon[i];
+      const [xj, yj] = polygon[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+    }
+    return hit;
+  };
+  for (const position of [1, 2, 3, 4, 5, 6]) {
+    const { clip, corner, label } = wedgeBox(position);
+    const polygon = clip.slice(8, -1).split(', ').map((p) => p.split(' ').map((v) => Number.parseFloat(v)));
+    const at = (style) => Object.fromEntries(style.split(';').map((d) => d.split(':'))) ;
+    const c = at(corner);
+    assert.equal(inside(polygon, [Number.parseFloat(c.left), Number.parseFloat(c.top)]), true, `position ${position}: the corner is inside its slice`);
+    assert.notEqual(corner, label, `position ${position}: not on top of the shirt number`);
+  }
+  // slice 2 (front right): the corner is toward the bottom of its box and at the outer end, below the shirt number
+  const two = wedgeBox(2);
+  const top = (s) => Number.parseFloat(s.match(/top:([\d.]+)%/)[1]);
+  assert.ok(top(two.corner) > top(two.label), 'below the shirt number');
+});

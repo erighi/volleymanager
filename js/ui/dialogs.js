@@ -337,6 +337,8 @@ export class LineupDialog {
       chosen[side] = [...initialFor(side)];
       const lineup = chosen[side];
       let picked = null; // the position (index) waiting for a player
+      // The next empty position after `from`, in position order 1 to 6 (null when the pie is full): it is selected for you.
+      const nextEmpty = (from) => [...lineup.keys()].find((i) => i > from && !lineup[i]) ?? null;
       const court = h('div', { class: 'flex col', 'aria-label': `${team.name} lineup` });
       const bench = h('div', { class: 'grid cols-4 gap-2', 'aria-label': `${team.name} bench` });
       const hint = h('p', { class: 'text-xs text-muted' });
@@ -357,9 +359,9 @@ export class LineupDialog {
               checked: hasGhost(),
               disabled: forced,
               onChange: (e) => {
-                picked = null;
                 if (e.target.checked) lineup[5] = GHOST_ID;
                 else lineup[5] = null; // position 6 is empty again: place a player there
+                picked = nextEmpty(-1);
                 draw();
               },
             }),
@@ -452,7 +454,7 @@ export class LineupDialog {
                 },
                 number: h('span', { class: cx('text-xl', 'bold', 'tabular', isCaptain && 'num-captain') }, String(player.number)),
                 sub: [
-                  player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null,
+                  player.name ? h('span', { class: 'text-xs text-muted truncate w-full slot-name' }, player.name) : null,
                   team.marks(player) ? h('span', { class: 'text-xs text-side bold' }, team.marks(player)) : null,
                 ],
               };
@@ -475,7 +477,7 @@ export class LineupDialog {
                     return;
                   }
                   lineup[picked] = p.id;
-                  picked = null;
+                  picked = nextEmpty(picked); // on to the next empty position
                   draw();
                 },
               },
@@ -486,7 +488,7 @@ export class LineupDialog {
           ),
         );
         bench.hidden = !available.length;
-        hint.textContent = lineup.every((id) => !id) ? 'The pie is empty: tap a position, then the bench player who starts there.' : picked === null ? 'Tap a position, then a bench player to put there, or another position to swap.' : `Position ${picked + 1} selected: tap a bench player or another position.`;
+        hint.textContent = picked !== null ? `Position ${picked + 1}: tap the bench player who starts there (or tap another position to move a player).` : lineup.every((id) => !id) ? 'The pie is empty: tap a position, then the bench player who starts there.' : 'Tap a position, then a bench player to put there, or another position to swap.';
         drawFive();
         drawCaptain();
       };
@@ -494,11 +496,12 @@ export class LineupDialog {
       const clear = () => {
         lineup.fill(null);
         if (state.out[side].size) lineup[5] = GHOST_ID;
-        picked = null;
+        picked = nextEmpty(-1); // start again from the first empty position
         gameCaptain[side] = null;
         draw();
       };
       redraw[side] = draw;
+      picked = nextEmpty(-1); // an empty pie starts with position 1 selected
       draw();
 
       return h(
@@ -756,7 +759,7 @@ export class FivePlayersDialog {
               attrs: interactive ? { 'aria-pressed': picked ? 'true' : 'false', 'aria-label': `Leaves: ${player.label}, position ${position}` } : {},
               onClick: () => ((form.outId = player.id), draw()),
               number: h('span', { class: 'text-xl bold tabular' }, String(player.number)),
-              sub: [player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null],
+              sub: [player.name ? h('span', { class: 'text-xs text-muted truncate w-full slot-name' }, player.name) : null],
               extras: [],
             };
           }),

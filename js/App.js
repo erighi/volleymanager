@@ -8,6 +8,9 @@ import { GoogleDrive } from './core/GoogleDrive.js';
 import { Backend } from './core/Backend.js';
 import { EventSync } from './models/EventSync.js';
 import { OnlineIndex } from './models/OnlineIndex.js';
+import { Retention } from './models/Retention.js';
+import { RemoteMatches } from './models/RemoteMatches.js';
+import { RemoteMatchView } from './views/RemoteMatchView.js';
 import { ScheduleSync } from './models/ScheduleSync.js';
 import { DataVersion } from './core/DataVersion.js';
 import { Updater } from './core/Updater.js';
@@ -96,7 +99,9 @@ export class App {
     this.ctx.online = new OnlineIndex({ store });
     this.ctx.eventSync = new EventSync({ store, backend: this.ctx.backend, matches: this.ctx.matches, online: this.ctx.online });
     // The same schedule sync, on the backend instead of Drive (the server's rules replace the file signature).
-    this.ctx.backendSchedule = new ScheduleSync({ store, drive: this.ctx.backend, roles: ROLES.filter((r) => !r.follows).map((r) => r.id), notify: [this.ctx.matches, this.ctx.tournaments], key: 'vk.backend.lastSync', onItem: (kind, id, info) => this.ctx.online.mark(kind, id, info), canPush: (kind, id) => this.ctx.online.has(kind, id), clubOf: (kind, id) => this.ctx.online.clubOf(kind, id) }); // nothing leaves the device until the user publishes it
+    this.ctx.retention = new Retention({ store, matches: this.ctx.matches, online: this.ctx.online, eventSync: this.ctx.eventSync, isOpen: (id) => (globalThis.location?.hash ?? '').includes(id) });
+    this.ctx.remote = new RemoteMatches({ backend: this.ctx.backend, retention: this.ctx.retention });
+    this.ctx.backendSchedule = new ScheduleSync({ store, drive: this.ctx.backend, roles: ROLES.filter((r) => !r.follows).map((r) => r.id), notify: [this.ctx.matches, this.ctx.tournaments], key: 'vk.backend.lastSync', onItem: (kind, id, info) => this.ctx.online.mark(kind, id, info), canPush: (kind, id) => this.ctx.online.has(kind, id), skipPull: (kind, id) => this.ctx.retention.isPurged(kind, id), clubOf: (kind, id) => this.ctx.online.clubOf(kind, id) }); // nothing leaves the device until the user publishes it
     this.ctx.dataVersion.check();
     this.ctx.updater.on('change', () => this.#renderNotice());
     this.ctx.rulesets.seedTemplates();
@@ -120,6 +125,7 @@ export class App {
   #registerRoutes() {
     this.router.add('/', RoleSelectView);
     this.router.add('/court/:data', CourtChooseView); // a court's QR code lands here
+    this.router.add('/remote/match/:id', RemoteMatchView, { role: SPECTATOR }); // a match kept on the server, read live and not stored here
     this.router.add('/watch/:token', WatchView); // a spectator link or QR code: join the match, then open it
     this.router
       .add(SPECTATOR.path(), SpectatorHomeView, { role: SPECTATOR })
@@ -166,6 +172,7 @@ export class App {
     try {
       if (backend.canSync) await backend.refreshProfile();
       await eventSync.flushAll();
+      this.ctx.retention.sweep();
     } catch {
       /* offline or signed out: the events stay on the device */
     }
@@ -173,6 +180,9 @@ export class App {
 
   start() {
     this.#syncNow();
+    this.ctx.retention.sweep();
+    this.ctx.eventSync.on('change', () => this.ctx.retention.sweep()); // a match that has just been fully uploaded can go
+    globalThis.setInterval?.(() => this.ctx.retention.sweep(), 5 * 60 * 1000);
     this.#renderFooter();
     this.router.start();
     this.#renderNotice();

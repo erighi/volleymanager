@@ -345,3 +345,24 @@ test('corrupt saved settings fall back to defaults', () => {
   const settings = new Settings(s);
   assert.deepEqual([settings.theme, settings.viewType], ['system', 'standard']);
 });
+
+test('player names on the court are off by default, can be switched on and are remembered', () => {
+  const store = new JsonStore(new MemoryStorage());
+  const settings = new Settings(store);
+  assert.equal(settings.showNames, false);
+  const root = { dataset: {} };
+  settings.apply(root);
+  assert.equal(root.dataset.names, 'off');
+  settings.set({ showNames: true });
+  assert.equal(settings.showNames, true);
+  assert.equal(settings.theme, 'system', 'other settings are untouched');
+  settings.apply(root);
+  assert.equal(root.dataset.names, 'on');
+  assert.equal(new Settings(store).showNames, true, 'remembered');
+  settings.set({ theme: 'dark' });
+  assert.equal(settings.showNames, true, 'changing another setting keeps it');
+  settings.set({ showNames: 'yes' }); // anything but a real boolean is ignored
+  assert.equal(settings.showNames, true);
+  settings.set({ showNames: false });
+  assert.equal(new Settings(store).showNames, false);
+});

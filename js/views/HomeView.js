@@ -1,4 +1,5 @@
 import { h } from '../core/dom.js';
+import { Router } from '../core/Router.js';
 import { View } from '../core/View.js';
 import { Tabs } from '../components/Tabs.js';
 import { originLabel } from '../models/OnlineIndex.js';
@@ -94,11 +95,13 @@ export class HomeView extends View {
             active: this.tab,
             onChange: (id) => {
               this.tab = id;
+              if (id === 'online') this.#lookUpRemote();
               this.refresh();
             },
           }).render()
         : null,
       online ? this.#onlineStatus() : this.#actions(),
+      online ? this.#remoteSection() : null,
       online ? this.#grouped('Matches', 'match', matches, (x) => this.#matchCard(x, true), 'matches') : this.#section('Matches', matches.map((x) => this.#matchCard(x, false)), 'No matches yet.', 'matches'),
       online ? this.#grouped('Tournaments', 'tournament', tournaments, (x) => this.#tournamentCard(x, true), 'tournaments') : this.#section('Tournaments', tournaments.map((x) => this.#tournamentCard(x, false)), 'No tournaments yet.', 'tournaments'),
     );
@@ -134,6 +137,52 @@ export class HomeView extends View {
     );
   }
 
+  /** Ask the server which removed matches are still there (in memory only; nothing is stored on this device). */
+  #lookUpRemote() {
+    const { remote, backend } = this.ctx;
+    if (remote && backend?.canSync) remote.refresh().then(() => this.refresh(), () => {});
+  }
+
+  /** Matches kept by the organizer on the server that this device no longer holds: read live, not stored. */
+  #remoteSection() {
+    const listed = this.ctx.remote?.listed ?? [];
+    if (!listed.length) return null;
+    return h(
+      'section',
+      { class: 'flex col gap-2', 'aria-label': 'On the server' },
+      h('h2', { class: 'text-sm upper text-muted bold' }, 'Finished, kept by the organizer'),
+      h('span', { class: 'text-xs text-muted' }, 'These are no longer stored on this device. Opening one reads it from the server and nothing is saved here.'),
+      ...listed.map((m) =>
+        h(
+          'div',
+          { class: 'card flex gap-2 items-center justify-between' },
+          h('span', { class: 'bold truncate' }, m.title),
+          h('button', { class: 'btn btn-sm', onClick: async (e) => {
+            e.target.disabled = true;
+            try {
+              await this.ctx.remote.open(m.id);
+              Router.go(`/remote/match/${m.id}`);
+            } catch (error) {
+              Toast.error(error.message);
+              e.target.disabled = false;
+            }
+          } }, 'View'),
+        ),
+      ),
+    );
+  }
+
+  /** An organizer's match that is fully uploaded can be removed from this device right away. */
+  #removeFromDevice(match) {
+    if (!confirm(`Remove ${match.title} from this device? It stays with the organizer on the server.`)) return;
+    try {
+      this.ctx.retention.remove(match.id);
+      Toast.show('Removed from this device');
+    } catch (error) {
+      Toast.error(error.message);
+    }
+  }
+
   /** Whether this device may publish: signed in as someone who can write online data. */
   get canPublish() {
     const { backend } = this.ctx;
@@ -149,6 +198,7 @@ export class HomeView extends View {
       try {
         await backend.refreshProfile();
         const { pulled, pushed } = await backendSchedule.sync();
+        await this.ctx.remote?.refresh().catch(() => {});
         const n = (o) => o.tournaments + o.matches;
         Toast.show(n(pulled) || n(pushed) ? `Online: ${n(pulled)} received, ${n(pushed)} sent` : 'Online list is up to date');
       } catch (error) {
@@ -160,7 +210,7 @@ export class HomeView extends View {
     return h(
       'section',
       { class: 'card flex col gap-2', 'aria-label': 'Online' },
-      h('span', { class: 'text-sm' }, profile ? 'Your published matches and tournaments (personal and each club apart), those an organizer assigned to you, and matches you watch by link. What is on the other tab stays on this device and is never changed by sync.' : 'Online matches and tournaments are shared by an organizer. Sign in under Settings > Live sync to see yours. Your local ones are on the other tab.'),
+      h('span', { class: 'text-sm' }, profile ? 'Your published matches and tournaments (personal and each club apart), those an organizer assigned to you, and matches you watch by link. A match assigned to you belongs to its organizer: it is not exported or backed up, and it is removed from this device once it has ended and every event has been uploaded. What is on the other tab stays on this device and is never changed by sync.' : 'Online matches and tournaments are shared by an organizer. Sign in under Settings > Live sync to see yours. Your local ones are on the other tab.'),
       profile ? refresh : h('a', { class: 'btn btn-sm', href: this.role.href('settings') }, 'Open settings'),
     );
   }
@@ -265,6 +315,9 @@ export class HomeView extends View {
         h('a', { class: 'btn btn-side btn-sm grow', href: this.role.href('match', match.id) }, this.openLabel),
         this.canPublish && !online && !state.current
           ? h('button', { class: 'btn btn-sm', onClick: () => this.#publish('match', match.id, match.title) }, 'Publish online')
+          : null,
+        online && this.ctx.retention?.canRemove(match.id)
+          ? h('button', { class: 'btn btn-sm', onClick: () => this.#removeFromDevice(match) }, 'Remove from this device')
           : null,
         this.canDeleteMatch && !online &&
           h(

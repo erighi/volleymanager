@@ -34,9 +34,13 @@ export class Backup {
   }
 
   /** The backup of one role; with `matchId`, of that single match (plus its tournament). */
-  static create(store, role, { matchId = null, now = new Date() } = {}) {
+  static create(store, role, { matchId = null, now = new Date(), exclude = {} } = {}) {
     if (!Backup.supports(role)) throw new RangeError(`No backup for role ${role}`);
-    let infos = store.read(KEY('matches'), []);
+    // Items that belong to someone else's organizer (assigned to you, or watched) are never part of a backup.
+    const withheldMatches = new Set(exclude.matches ?? []);
+    const withheldTournaments = new Set(exclude.tournaments ?? []);
+    if (matchId && withheldMatches.has(matchId)) throw new RangeError('This match belongs to its organizer and cannot be exported from this device');
+    let infos = store.read(KEY('matches'), []).filter((i) => !withheldMatches.has(i.id) && !withheldTournaments.has(i.tournamentId));
     let records = store.read(RECORDS(role), {});
     const data = { matches: infos, records };
     if (matchId) {
@@ -46,10 +50,11 @@ export class Backup {
       data.matches = infos;
       data.records = records;
       const tournamentId = infos[0].tournamentId;
-      data.tournaments = store.read(KEY('tournaments'), []).filter((t) => t.id === tournamentId);
+      data.tournaments = store.read(KEY('tournaments'), []).filter((t) => t.id === tournamentId && !withheldTournaments.has(t.id));
     } else {
       data.records = Object.fromEntries(Object.entries(records).filter(([id]) => infos.some((i) => i.id === id)));
       for (const name of [...SHARED, ...SCOPES[role]]) data[name] = store.read(KEY(name), []);
+      if (data.tournaments) data.tournaments = data.tournaments.filter((t) => !withheldTournaments.has(t.id));
     }
     return {
       format: BACKUP_FORMAT,

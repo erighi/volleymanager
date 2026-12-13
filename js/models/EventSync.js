@@ -171,7 +171,8 @@ export class EventSync extends EventEmitter {
       }
       // An event the server did not answer for stays pending; stop if nothing moved, so a bad reply cannot loop.
       if (!batch.some((e) => answered.has(e.id))) return { ...out, error: toBackendError(new Error('The server did not answer for these events.')) };
-      this.#update(role, matchId, { synced: [...synced], rejected, lastSeq, blocked: null });
+      const uploaded = state.uploaded || (role === 'scorer' && (out.accepted > 0 || out.duplicate > 0)); // this device wrote this match's official record
+      this.#update(role, matchId, { synced: [...synced], rejected, lastSeq, blocked: null, uploaded });
     }
   }
 
@@ -194,6 +195,19 @@ export class EventSync extends EventEmitter {
   /** The name of the team this coach is assigned to in a match (known once the match has been opened online), or null. */
   coachTeamName(matchId) {
     return this.state('coach', matchId).teamName ?? null;
+  }
+
+  /** Drop everything this device keeps about a match's sync (after the match was removed from the device). */
+  forget(matchId) {
+    const all = this.#all();
+    for (const role of ['scorer', 'coach', 'spectator']) delete all[keyOf(role, matchId)];
+    this.store.write(this.key, all);
+    const follows = this.store.read('vk.follows', {});
+    if (matchId in follows) {
+      delete follows[matchId];
+      this.store.write('vk.follows', follows);
+    }
+    this.emit('change', { role: 'scorer', matchId });
   }
 
   /** Give rejected events another try (after an admin fixed the cause). */
