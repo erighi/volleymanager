@@ -2,6 +2,30 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.119.0
+
+- Scoresheet: the sets that have not started no longer show team names. The empty boxes stay as they are (lineup grid, service, timeouts, substitutions) and the names appear when the set starts, in the order the teams are on court that set.
+
+## 0.118.0
+
+- Player names are no longer shown on the court pie or in the lineup and substitution pies: the shirt number is what is read during play. They can be brought back in Settings > Appearance > Player names on the court (Numbers only / Numbers and names). Bench lists and logs still show names.
+
+## 0.117.0
+
+- Court pie: the number of a replaced (substituted) player now sits at the bottom corner of its slice, near the rim, and is larger, instead of squeezed under the shirt number. For the front right slice (2) that is the lower right corner; each slice uses its lower end, so it never lands on the shirt number, the name or the lock marker.
+
+## 0.116.0
+
+- Lineup: the next empty position is selected for you. An empty pie opens with position 1 selected, and each bench player you tap goes there and moves on to position 2, 3 and so on, so a lineup is six taps. Clear lineup starts again at position 1. Tapping a position yourself still works, to place a player somewhere else or swap two.
+
+## 0.115.0
+
+- A scorer can still look at a match that was removed from the device. The Online tab lists them under "Finished, kept by the organizer"; View reads the match live from the server into memory only and opens it read-only. Nothing is written to the device, and reloading the app discards it. Removed matches are remembered by id only, so the next sync no longer brings them back (before this, a refresh would have copied an organizer's match onto the device again, where it would never have been removed).
+
+## 0.114.0
+
+- A scorer does not keep the organizer's data. A match an organizer assigned to you stays on your device while it is played (offline included); once it has ended, every event has been uploaded and an hour has passed, it is removed from the device (info, record, sync state). Until then the Online tab offers "Remove from this device" as soon as everything is uploaded. Nothing is removed while events are unsent or refused, while the match is open, or for matches you published or keep locally. Assigned matches and tournaments are left out of every export and backup for a scorer. A coach's or scout's own data is not affected.
+
 ## 0.113.0
 
 - Online sharing is scorer-only for now. A coach's scouting data is never uploaded and stays on their device: the coach match screen no longer shows sync status, and the server function that would store coach data is switched off (the table stays for later). Coaches still read the official record live and can use their own library team for an assigned match.

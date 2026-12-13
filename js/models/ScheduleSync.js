@@ -25,7 +25,8 @@ export class ScheduleSync {
    * @param {string[]} options.roles   the roles whose records tell whether a match has started
    * @param {EventEmitter[]} [options.notify]  repositories to emit `change` on after a pull
    */
-  constructor({ store, drive, integrity = null, roles = ['scorer', 'coach'], notify = [], now = () => Date.now(), key = 'vk.drive.lastSync', onItem = null, canPush = () => true, clubOf = () => null }) {
+  constructor({ store, drive, integrity = null, roles = ['scorer', 'coach'], notify = [], now = () => Date.now(), key = 'vk.drive.lastSync', onItem = null, canPush = () => true, clubOf = () => null, skipPull = () => false }) {
+    this.skipPull = skipPull; // (kind, id) => true for items that must not come back to this device (removed after the match, see Retention)
     this.clubOf = clubOf; // (kind, id) => the club an item is published under, or null for personal
     this.canPush = canPush; // (kind, id) => boolean: only items that may leave the device are sent (online sync: the ones the user published)
     this.onItem = onItem; // (kind, id, as) for every item that exists on the remote side: the app uses it to label items as online
@@ -88,6 +89,7 @@ export class ScheduleSync {
     for (const { doc, rejected } of remote.values()) {
       if (rejected) continue;
       const item = doc.item;
+      if (this.skipPull(doc.kind, item.id)) continue;
       this.onItem?.(doc.kind, item.id, doc.origin?.mine ? { as: 'owner', club: doc.origin.club ?? null } : { as: 'assigned', from: doc.origin?.club ?? null });
       if (doc.kind === 'tournament') {
         const at = tournaments.findIndex((t) => t.id === item.id);

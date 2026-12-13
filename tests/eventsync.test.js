@@ -97,6 +97,7 @@ class FakeBackend {
     queueMicrotask(() => handlers.onStatus('SUBSCRIBED'));
     return () => this.server.nudges.delete(n);
   }
+  async matchInfos(ids) { this.#net(); return ids.filter((id) => this.server.matches.has(id)).map((id) => ({ id, info: this.server.matches.get(id).info })); }
   async publishInfo(matchId, info) { this.server.matches.get(matchId).publicInfo = JSON.parse(JSON.stringify(info)); }
 }
 
@@ -132,7 +133,7 @@ const world = () => {
   const scorer = device(server, SCORER, 'phone-1');
   const match = newMatch();
   scorer.scorer.create(match);
-  server.matches.set(match.id, { scorerId: SCORER.id, home: 'T1', away: 'T2', publicInfo: {} });
+  server.matches.set(match.id, { scorerId: SCORER.id, home: 'T1', away: 'T2', publicInfo: {}, info: JSON.parse(JSON.stringify(match.infoJSON())) });
   return { server, scorer, match };
 };
 
@@ -470,4 +471,118 @@ test('by default only scorer data is shared: a coach\'s scouting is never upload
   assert.equal(coach.library.forRole('scorer').get(match.id).state.current.score.home, 2);
   assert.equal(coach.sync.coachTeamName(match.id), 'Falcons');
   stop();
+});
+
+// ---- a scorer does not keep the organizer's data --------------------------------------------------
+
+import { OnlineIndex } from '../js/models/OnlineIndex.js';
+import { Retention } from '../js/models/Retention.js';
+
+const HOUR = 60 * 60 * 1000;
+
+/** A scorer device holding a match that an organizer assigned, scored to the end. */
+const assignedScorer = async ({ finish = true } = {}) => {
+  const { server, scorer, match } = world();
+  const online = new OnlineIndex({ store: scorer.store });
+  online.mark('match', match.id, { as: 'assigned', from: 'Club' });
+  score(scorer, match, 2);
+  if (finish) {
+    match.events.push({ id: 'end-1', t: Date.now(), type: 'endMatch' }); // the end of the match, as a stored event
+    scorer.scorer.save(match);
+  }
+  await scorer.sync.flush('scorer', match.id);
+  const last = Math.max(...match.events.map((e) => e.t));
+  const retention = (at, extra = {}) => new Retention({ store: scorer.store, matches: scorer.library, online, eventSync: scorer.sync, now: () => at, ...extra });
+  return { server, scorer, match, online, last, retention };
+};
+
+test('an assigned match is removed from the scorer device once it has ended, been uploaded and the grace time has passed', async () => {
+  const { server, scorer, match, online, last, retention } = await assignedScorer();
+  assert.deepEqual(retention(last + HOUR - 1).sweep(), [], 'not before the grace time');
+  assert.deepEqual(retention(last + HOUR).sweep(), [match.id]);
+  assert.equal(scorer.library.info(match.id), null, 'the match info is gone');
+  assert.equal(scorer.library.readRecord('scorer', match.id), null, 'and the record');
+  assert.equal(online.has('match', match.id), false, 'and its online label');
+  assert.equal(scorer.sync.state('scorer', match.id).lastSeq, 0, 'and the sync state');
+  assert.equal(server.official.get(match.id).length, 5, 'the server keeps the record: it belongs to the organizer');
+});
+
+test('nothing is removed while anything is unsent, refused or still being played', async () => {
+  const unsent = await assignedScorer();
+  score(unsent.scorer, unsent.match, 1); // a point the server has not seen
+  assert.deepEqual(unsent.retention(unsent.last + 10 * HOUR).sweep(), [], 'unsent events stay');
+  assert.throws(() => unsent.retention(0).remove(unsent.match.id), /not on the server/);
+
+  const live = await assignedScorer({ finish: false });
+  assert.deepEqual(live.retention(live.last + 10 * HOUR).sweep(), [], 'a match that has not ended stays');
+
+  const open = await assignedScorer();
+  assert.deepEqual(open.retention(open.last + 10 * HOUR, { isOpen: () => true }).sweep(), [], 'a match on screen stays');
+});
+
+test('what is the scorer\'s own is never removed, and neither is anything a reader holds', async () => {
+  const mine = await assignedScorer();
+  mine.online.forget('match', mine.match.id);
+  mine.online.mark('match', mine.match.id, { as: 'owner', club: null });
+  assert.deepEqual(mine.retention(mine.last + 10 * HOUR).sweep(), [], 'published by this user');
+
+  const local = await assignedScorer();
+  local.online.forget('match', local.match.id);
+  assert.deepEqual(local.retention(local.last + 10 * HOUR).sweep(), [], 'a personal local match');
+
+  const { server, scorer, match } = world();
+  score(scorer, match, 2);
+  match.events.push({ id: 'end-1', t: Date.now(), type: 'endMatch' });
+  scorer.scorer.save(match);
+  await scorer.sync.flush('scorer', match.id);
+  const coach = device(server, COACH);
+  coach.library.writeInfo(match.infoJSON());
+  await coach.sync.catchUp('scorer', match.id);
+  const online = new OnlineIndex({ store: coach.store });
+  online.mark('match', match.id, 'assigned');
+  const retention = new Retention({ store: coach.store, matches: coach.library, online, eventSync: coach.sync, now: () => Date.now() + 10 * HOUR });
+  assert.deepEqual(retention.sweep(), [], 'a coach only read the record: nothing here was uploaded by this device');
+});
+
+test('the scorer can remove a fully uploaded organizer match by hand', async () => {
+  const { scorer, match, retention, last } = await assignedScorer({ finish: false });
+  retention(last).remove(match.id);
+  assert.equal(scorer.library.info(match.id), null);
+});
+
+import { RemoteMatches } from '../js/models/RemoteMatches.js';
+import { ScheduleSync } from '../js/models/ScheduleSync.js';
+
+test('after removal the match is not pulled back, and the scorer can still read it live from the server without storing it', async () => {
+  const { server, scorer, match, online, last, retention } = await assignedScorer();
+  const rule = retention(last + HOUR);
+  rule.sweep();
+  assert.equal(rule.isPurged('match', match.id), true);
+  assert.deepEqual(rule.purgedIds(), [match.id]);
+
+  // the schedule sync would offer the match again: it must not come back
+  const doc = { format: 'volley-keeper-schedule', kind: 'match', item: match.infoJSON(), origin: { mine: false, club: null } };
+  const remote = { readOnly: false, list: async () => [{ id: 'f', name: `schedule-match-${match.id}.json` }], read: async () => doc, upload: async () => ({}), update: async () => ({}) };
+  await new ScheduleSync({ store: scorer.store, drive: remote, skipPull: (k, id) => rule.isPurged(k, id), onItem: (k, id, i) => online.mark(k, id, i) }).sync();
+  assert.equal(scorer.library.info(match.id), null, 'not pulled back');
+  assert.equal(online.has('match', match.id), false);
+
+  // reading it live: in memory only
+  const before = JSON.stringify(scorer.store.read('vk.matches', []));
+  const remoteMatches = new RemoteMatches({ backend: scorer.backend, retention: rule });
+  const listed = await remoteMatches.refresh();
+  assert.deepEqual(listed.map((m) => m.title), ['Falcons vs Wolves']);
+  await remoteMatches.open(match.id);
+  const shown = remoteMatches.library.forRole('scorer').get(match.id);
+  assert.equal(shown.state.current.score.home, 2, 'the same score, replayed from the server record');
+  assert.equal(scorer.library.info(match.id), null, 'the device library still has nothing');
+  assert.equal(JSON.stringify(scorer.store.read('vk.matches', [])), before);
+  assert.equal(scorer.library.readRecord('scorer', match.id), null);
+  assert.equal(server.official.get(match.id).length, 5);
+});
+
+test('nothing is listed when signed out or when nothing was removed', async () => {
+  const { scorer, retention } = await assignedScorer();
+  const none = new RemoteMatches({ backend: scorer.backend, retention: retention(0) });
+  assert.deepEqual(await none.refresh(), []);
 });

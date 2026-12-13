@@ -422,13 +422,16 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
   font-size: var(--t-xs);
   line-height: 1;
 }
-.slot-replaced {
+.slot-name { display: none; } /* player names on the pie are an option (Settings > Appearance) */
+html[data-names="on"] .slot-name { display: block; }
+.slot-corner {
   position: absolute;
-  bottom: -0.1rem;
-  right: 0;
-  font-size: var(--t-xs);
+  transform: translate(-50%, -50%);
+  font-size: clamp(0.8rem, 6.2cqw, 1.15rem);
   font-weight: 700;
+  line-height: 1;
   color: var(--c-muted);
+  pointer-events: none;
 }
 /* ---- mini court (rotation planner) ---- */
 .mini-court { display: grid; grid-template-columns: repeat(3, 1.75rem); gap: var(--s-1); }

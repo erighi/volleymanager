@@ -26,7 +26,7 @@ const fakeClient = (server, { userId = null, offline = false, failWith = null } 
       if (offline) throw new TypeError('Failed to fetch');
       if (failWith) return { error: failWith };
       const rows = (server.tables[table] ??= []);
-      const keep = (r) => q.filters.every(([kind, col, val]) => (kind === 'eq' ? r[col] === val : kind === 'neq' ? r[col] !== val : r[col] > val));
+      const keep = (r) => q.filters.every(([kind, col, val]) => (kind === 'eq' ? r[col] === val : kind === 'neq' ? r[col] !== val : kind === 'in' ? val.includes(r[col]) : r[col] > val));
       if (q.op === 'insert') {
         const row = { ...q.values };
         rows.push(row);
@@ -48,6 +48,7 @@ const fakeClient = (server, { userId = null, offline = false, failWith = null } 
       update: (v) => ((q.op = 'update'), (q.values = v), api),
       eq: (c, v) => (q.filters.push(['eq', c, v]), api),
       neq: (c, v) => (q.filters.push(['neq', c, v]), api),
+      in: (c, vs) => (q.filters.push(['in', c, vs]), api),
       gt: (c, v) => (q.filters.push(['gt', c, v]), api),
       order: (c) => ((q.order = c), api),
       limit: (n) => ((q.limit = n), api),

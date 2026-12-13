@@ -24,6 +24,19 @@ function outline(position) {
 }
 
 /**
+ * The bottom corner of a slice, near the rim: of the two ends of the arc, the one lower on the screen (the left one for the two
+ * slices at the very top and bottom, which tie). The number of a replaced player sits there, clear of the shirt number.
+ */
+function cornerAngle(position) {
+  const mid = CENTER_ANGLE[position];
+  const ends = [mid - 21, mid + 21];
+  const y = (a) => Math.sin((a * Math.PI) / 180);
+  const [a, b] = ends;
+  if (Math.abs(y(a) - y(b)) < 1e-9) return Math.cos((a * Math.PI) / 180) < Math.cos((b * Math.PI) / 180) ? a : b; // a tie: the left end
+  return y(a) > y(b) ? a : b;
+}
+
+/**
  * Where a slice sits: its bounding box in percent of the pie (so the button is only as big as the
  * slice, not the whole circle), the clip-path that cuts it to the wedge inside that box, and where
  * its label goes inside the box.
@@ -37,19 +50,21 @@ export function wedgeBox(position) {
   const inside = ([x, y]) => `${(((x - left) / width) * 100).toFixed(2)}% ${(((y - top) / height) * 100).toFixed(2)}%`;
   const [lx, ly] = point(CENTER_ANGLE[position], 31);
   const [px, py] = point(CENTER_ANGLE[position], 13); // the position number sits toward the middle of the pie
+  const [cx, cy] = point(cornerAngle(position), 38);
   const inBox = ([x, y]) => `left:${(((x - left) / width) * 100).toFixed(2)}%;top:${(((y - top) / height) * 100).toFixed(2)}%`;
   return {
     pos: inBox([px, py]),
     box: `left:${left.toFixed(2)}%;top:${top.toFixed(2)}%;width:${width.toFixed(2)}%;height:${height.toFixed(2)}%`,
     clip: `polygon(${points.map(inside).join(', ')})`,
     label: inBox([lx, ly]),
+    corner: inBox([cx, cy]),
   };
 }
 
 /**
- * `slices`: [{ position, interactive, className, attrs, onClick, number, sub, extras }] in any order.
+ * `slices`: [{ position, interactive, className, attrs, onClick, number, sub, extras, corner }] in any order.
  * `number` is the shirt number, centred in the slice; `sub` (name, marks) sits under it; `extras` are the
- * small markers in its corners. The position (1 to 6) is added here, toward the middle of the pie.
+ * small markers in its corners; `corner` is one node placed at the slice's bottom corner (the replaced player's number). The position (1 to 6) is added here, toward the middle of the pie.
  * An interactive slice is a button (tap to select / substitute); otherwise a plain div.
  */
 export function pie(slices, attrs = {}) {
@@ -58,7 +73,7 @@ export function pie(slices, attrs = {}) {
     'div',
     { class: 'pie', ...attrs },
     ...ordered.map((slice) => {
-      const { box, clip, label, pos } = wedgeBox(slice.position);
+      const { box, clip, label, pos, corner } = wedgeBox(slice.position);
       const props = {
         class: cx('slot', slice.className),
         style: `${box};clip-path:${clip}`,
@@ -69,6 +84,7 @@ export function pie(slices, attrs = {}) {
         slice.interactive ? 'button' : 'div',
         props,
         h('span', { class: 'slot-pos', style: pos }, String(slice.position)),
+        slice.corner ? h('span', { class: 'slot-corner', style: corner }, slice.corner) : null,
         h(
           'span',
           { class: 'pie-label', style: label },

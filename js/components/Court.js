@@ -38,11 +38,10 @@ export class Court extends Component {
 
       const number = h('span', { class: numberClass, title: isCaptain ? 'Captain' : null }, String(player.number));
       const sub = [
-        player.name ? h('span', { class: 'text-xs text-muted truncate w-full' }, player.name) : null,
+        player.name ? h('span', { class: 'text-xs text-muted truncate w-full slot-name' }, player.name) : null,
         badgeText ? h('span', { class: 'text-xs text-side bold' }, badgeText) : null,
       ];
       const extras = [
-        original ? h('span', { class: 'slot-replaced', title: `Replaced #${original.number}` }, String(original.number)) : null,
         state.isLocked(side, player.id) ? h('span', { class: 'slot-lock', role: 'img', 'aria-label': 'Already swapped this set', title: 'Already swapped this set' }, '🔒') : null,
         player.position === 'L' ? h('span', { class: 'slot-marks', title: 'Libero' }, 'L') : null,
       ];
@@ -58,6 +57,7 @@ export class Court extends Component {
         number,
         sub,
         extras,
+        corner: original ? h('span', { title: `Replaced #${original.number}`, 'aria-label': `Replaced number ${original.number}` }, String(original.number)) : null,
       };
     });
 
