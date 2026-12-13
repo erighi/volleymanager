@@ -109,6 +109,16 @@ a.card:active { filter: brightness(1.15); }
 .sheet-teams-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sheet-set-last { grid-column: 1 / -1; justify-self: center; width: calc(50% - var(--s-3) / 2); }
 .sheet-service { gap: 0; line-height: 1.1; }
+.sheet-swap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.9rem;
+  height: 1.6rem;
+  padding: 0 0.25rem;
+  border: 1px solid currentColor;
+  font-size: var(--t-sm);
+  line-height: 1;
+}
 .sheet-service input { margin: 0; width: 0.8rem; height: 0.8rem; accent-color: currentColor; }
 .sheet-in {
   display: flex;
@@ -417,10 +427,10 @@ button.slot:focus-visible { outline: none; background: color-mix(in srgb, var(--
 }
 .slot-lock {
   position: absolute;
-  bottom: -0.1rem;
-  right: 0;
+  transform: translate(-50%, -50%);
   font-size: var(--t-xs);
   line-height: 1;
+  pointer-events: none;
 }
 .slot-name { display: none; } /* player names on the pie are an option (Settings > Appearance) */
 html[data-names="on"] .slot-name { display: block; }
@@ -512,6 +522,7 @@ html[data-names="on"] .slot-name { display: block; }
 .table tr.is-leader td { font-weight: 700; }
 
 /* ---- substitution: the bench as a column beside the pie ---- */
+.sub-court { flex: 0 1 21rem; min-width: 0; } /* as wide as the pie can be, never wider, so the bench list stays next to it */
 .bench-column { width: 5rem; flex: 0 0 5rem; max-height: 60dvh; overflow-y: auto; }
 
 /* ---- modal ---- */

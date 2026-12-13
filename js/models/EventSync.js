@@ -374,7 +374,9 @@ export class EventSync extends EventEmitter {
     const info = this.matches.info(matchId);
     if (!info) throw new Error('Unknown match');
     const { id, config, home, away, details, createdAt, tournamentId, fixtureId } = info;
-    await this.backend.publishInfo(matchId, { id, config, home, away, details, createdAt, tournamentId, fixtureId });
+    // Spectators get shirt numbers only: player names are removed before anything leaves the device.
+    const numbersOnly = (team) => ({ ...team, players: (team.players ?? []).map(({ name, ...player }) => ({ ...player, name: '' })) });
+    await this.backend.publishInfo(matchId, { id, config, home: numbersOnly(home), away: numbersOnly(away), details, createdAt, tournamentId, fixtureId });
   }
 
 

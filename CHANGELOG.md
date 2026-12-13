@@ -2,6 +2,39 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.127.0
+
+- Spectator board: only what a spectator needs. The pies show shirt numbers only (never player names, whatever the names setting says), under each court the timeouts and substitutions used this set, and the Sets tab shows the score of every set played with its timeouts and substitutions. The Events and Log tabs are gone from the spectator's board, and tapping a phase shows numbers, not names. The scorer reading a finished match of theirs from the server keeps the full view.
+- Sharing: the public part of a match published for spectators no longer contains player names (numbers and positions only); team names stay.
+
+## 0.126.0
+
+- Timeout confirmation: the number of timeouts left after this one is now large (for example "1 of 2") under a small label, instead of one small line.
+
+## 0.125.0
+
+- Court pie: the number of a replaced player and the padlock now sit at the same place relative to the shirt number in every slice, so they do not jump to another corner when the team rotates: the replaced number at the bottom right, the padlock at the bottom left (before, the replaced number moved to a different end of the slice depending on the position, and the padlock was tied to the label box). Both stay inside every slice.
+
+## 0.124.0
+
+- Live sync: a note under "Email me a code" says what to do when the email only has a link (the Magic link template needs the code), and the README explains the 404 from that link and how to fix the Supabase email templates.
+
+## 0.123.0
+
+- The set page opened from the trail no longer lists the log ("What happened"): it shows the score, who won, the time, the longest run, timeouts and substitutions. The full log is still on the Log tab of the match.
+
+## 0.122.0
+
+- Everything before a set's first whistle can be changed, in any order, for the first set and for later ones. Before the whistle the card shows **Change toss** and **Change lineup**; the Toss and Lineup steps in the trail also offer a Change button. The dialogs open on what was recorded (who won, who serves, which court; the six players and the captains), and saving replaces it. A changed toss keeps the confirmed lineup. The log shows "Toss changed". After the whistle it is final, as before. The roster can still be edited until the match starts; a player in a confirmed lineup is changed in the lineup first.
+
+## 0.121.0
+
+- Substitution screen: the list of players who can come on now sits right next to the pie. Before, the pie was centred in a stretching area and the list was pushed to the far edge of the dialog; the pie and the list are now one group, centred together, and the list lines up with the middle of the pie.
+
+## 0.120.0
+
+- Scoresheet, tie-break set: the third team box has a small box next to the S/R marks for that team's own score when the teams changed sides (at 8-6 for it: 8; at 3-8: 3). It is empty until the change of sides has happened. The score at that moment is now kept in the set's record.
+
 ## 0.119.0
 
 - Scoresheet: the sets that have not started no longer show team names. The empty boxes stay as they are (lineup grid, service, timeouts, substitutions) and the names appear when the set starts, in the order the teams are on court that set.

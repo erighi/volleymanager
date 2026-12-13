@@ -369,7 +369,9 @@ export class MatchState {
     if (this.isLive) throw new DomainError('Finish the current set first');
     const number = this.nextSetNumber;
     if (!this.needsToss(number)) throw new DomainError(`There is no toss before set ${number}`);
-    if (this.toss) throw new DomainError('The toss is already done');
+    // A second toss before the set starts is a correction: the new outcome replaces the old one.
+    const changed = Boolean(this.toss);
+    if (changed) this.tosses = this.tosses.filter((t) => t !== this.toss);
     const { winner } = event;
     this.#assertSide(winner);
     const serving = event.serving ?? (event.choice === 'serve' ? winner : otherSide(winner));
@@ -381,7 +383,7 @@ export class MatchState {
     this.tosses.push(this.toss);
     this.#log(
       { ...event, side: winner },
-      `Toss: ${this.#name(winner)} win. ${this.tossText(this.toss)}`,
+      `${changed ? 'Toss changed' : 'Toss'}: ${this.#name(winner)} win. ${this.tossText(this.toss)}`,
       { number, score: zero() },
     );
   }
@@ -483,6 +485,7 @@ export class MatchState {
       firstServer: serving,
       left, // team on the left when the set starts
       swapped: false, // true once they changed sides at 8 points (deciding set)
+      swapScore: null, // { home, away } at the moment they changed sides
       startedAt: event.t ?? null, // the referee's first whistle
       startLineups: { home: [...lineups.home], away: [...lineups.away] },
       lineups: { home: [...lineups.home], away: [...lineups.away] },
@@ -553,6 +556,7 @@ export class MatchState {
       Math.max(set.score.home, set.score.away) >= SIDE_SWITCH_POINTS
     ) {
       set.swapped = true;
+      set.swapScore = { home: set.score.home, away: set.score.away };
       this.#log({ ...event, type: 'swap' }, `Teams change sides. ${this.#name(this.leftSide)} now on the left`, set);
     }
   }

@@ -571,7 +571,6 @@ test('a new match waits at the toss; the toss decides the first serve; then the 
 
   match.record('toss', { winner: 'home', serving: 'away', left: 'away' });
   assert.equal(match.state.phase, 'lineup');
-  assert.throws(() => match.record('toss', { winner: 'away', serving: 'away', left: 'home' }), /already done/);
   assert.match(match.state.log.at(-1).text, /Toss: Home win\. Away serve first\. Away start on the left/);
 
   match.record('startSet');
@@ -1132,4 +1131,61 @@ test('rosters start empty everywhere, and a match cannot start with a short rost
   match.replaceRoster('home', Team.fromRoster('A', '1 a\n2 b\n3 c\n4 d\n5 e\n6 f').players, null);
   assert.equal(controller.toss('home', 'home', 'home'), false);
   assert.match(errors.at(-1), /B needs at least 6 players/, 'both teams need a roster');
+});
+
+test('the tie-break remembers each team\'s score at the change of sides', () => {
+  const match = begin(
+    Match.create({
+      config: new MatchConfig({ name: 'Decider', bestOf: 3, setPoints: 15, tieBreakPoints: 15 }),
+      home: Team.fromRoster('Falcons', '1 a\n2 b\n3 c\n4 d\n5 e\n6 f\n7 g'),
+      away: Team.fromRoster('Wolves', '11 k\n12 l\n13 m\n14 n\n15 o\n16 p\n17 q'),
+    }),
+  );
+  const score = (side, n) => Array.from({ length: n }, () => match.record('point', { side }));
+  const finishSet = (winner) => {
+    score(winner, 15);
+    if (match.state.status === 'between_sets') advance(match);
+  };
+  finishSet('home');
+  finishSet('away'); // one set each: set 3 decides
+  assert.equal(match.state.current.number, 3);
+  score('home', 3);
+  score('away', 3);
+  assert.equal(match.state.current.swapped, false);
+  assert.equal(match.state.current.swapScore, null, 'nothing before the change of sides');
+  score('away', 5); // 3-8: the away team reaches 8
+  const set = match.state.current;
+  assert.equal(set.swapped, true);
+  assert.deepEqual(set.swapScore, { home: 3, away: 8 });
+  score('home', 4);
+  assert.deepEqual(match.state.current.swapScore, { home: 3, away: 8 }, 'fixed at the moment of the change');
+});
+
+test('everything before the first whistle can be changed: the toss and the lineup, in any order', () => {
+  const match = Match.create({
+    config: new MatchConfig({ name: 'Cup', bestOf: 3, setPoints: 25 }),
+    home: Team.fromRoster('Home', '1 a\n2 b\n3 c\n4 d\n5 e\n6 f\n7 g'),
+    away: Team.fromRoster('Away', '11 k\n12 l\n13 m\n14 n\n15 o\n16 p\n17 q'),
+  });
+  match.record('toss', { winner: 'home', serving: 'home', left: 'home' });
+  match.record('toss', { winner: 'away', serving: 'away', left: 'home' }); // the first toss was entered wrongly
+  assert.equal(match.state.phase, 'lineup');
+  assert.deepEqual(match.state.tosses.map((t) => [t.winner, t.serving]), [['away', 'away']], 'one toss for the set, the corrected one');
+  assert.match(match.state.log.at(-1).text, /Toss changed: Away win/);
+
+  const lineups = { home: match.home.defaultLineup(), away: match.away.defaultLineup() };
+  match.record('lineup', { set: 1, lineups });
+  assert.equal(match.state.phase, 'whistle');
+  const other = { home: [...lineups.home].reverse(), away: lineups.away };
+  match.record('lineup', { set: 1, lineups: other }); // and the lineup again
+  match.record('toss', { winner: 'home', serving: 'away', left: 'away' }); // and the toss again, after the lineup
+  assert.equal(match.state.phase, 'whistle', 'the lineup stays confirmed');
+  assert.deepEqual(match.state.pendingLineups.home, other.home);
+
+  match.record('startSet');
+  assert.equal(match.state.current.serving, 'away');
+  assert.equal(match.state.current.left, 'away');
+  assert.deepEqual(match.state.current.startLineups.home, other.home, 'the set starts with the last version of each step');
+  assert.throws(() => match.record('toss', { winner: 'home', serving: 'home', left: 'home' }), /Finish the current set/, 'after the whistle it is final');
+  assert.deepEqual(match.state.skipped, [], 'nothing was skipped on replay');
 });

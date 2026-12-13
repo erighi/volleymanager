@@ -6,9 +6,11 @@ const minutes = (ms) => (ms == null ? null : `${Math.max(1, Math.round(ms / 6000
 
 /** A recap of every set already played: score, winner, length, key numbers and what happened in it. */
 export class SetsRecap extends Component {
-  constructor(match) {
+  /** `basic`: the spectator's version, the score of each set with its timeouts and substitutions, and nothing else. */
+  constructor(match, { basic = false } = {}) {
     super();
     this.match = match;
+    this.basic = basic;
   }
 
   render() {
@@ -23,11 +25,11 @@ export class SetsRecap extends Component {
       ...done.map((set) => {
         const r = state.setRecap(set.number);
         const facts = [
-          minutes(r.durationMs),
+          this.basic ? null : minutes(r.durationMs),
           `Timeouts ${r.timeouts.home}–${r.timeouts.away}`,
           `Substitutions ${r.subs.home}–${r.subs.away}`,
-          `Longest run ${r.longestRun.home}–${r.longestRun.away}`,
-          `Lead changes ${r.leadChanges}`,
+          this.basic ? null : `Longest run ${r.longestRun.home}–${r.longestRun.away}`,
+          this.basic ? null : `Lead changes ${r.leadChanges}`,
         ].filter(Boolean);
         return h(
           'section',
@@ -40,7 +42,7 @@ export class SetsRecap extends Component {
           ),
           h('p', { class: 'text-sm' }, `${name(r.winner)} won the set`),
           h('p', { class: 'text-xs text-muted' }, facts.join(' · ')),
-          new Incidents(match, { setNumber: set.number }).render(),
+          this.basic ? null : new Incidents(match, { setNumber: set.number }).render(),
         );
       }),
     );

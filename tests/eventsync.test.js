@@ -381,6 +381,11 @@ test('the scorer publishes only the public part of the match info', async () => 
   await scorer.sync.publishInfo(match.id);
   const published = server.matches.get(match.id).publicInfo;
   assert.deepEqual(Object.keys(published).sort(), ['away', 'config', 'createdAt', 'details', 'fixtureId', 'home', 'id', 'tournamentId']);
+  const players = [...published.home.players, ...published.away.players];
+  assert.equal(players.length, 15, 'every player is there for the numbers');
+  assert.equal(players.every((p) => p.name === '' && p.number), true, 'shirt numbers only, no player names');
+  assert.equal(published.home.name, 'Falcons', 'team names stay');
+  assert.equal(scorer.library.info(match.id).home.players[0].name !== '', true, 'the scorer still has the names');
 });
 
 // ---- indicator ---------------------------------------------------------------------------------------------

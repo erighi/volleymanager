@@ -74,6 +74,10 @@ export class MatchView extends View {
   courtBadge() {
     return null;
   }
+  /** Whether player names appear on the pies and in the reviews. The spectator's board shows numbers only. */
+  get showsNames() {
+    return true;
+  }
   onCourtSelect() {
     return null;
   }
@@ -96,7 +100,7 @@ export class MatchView extends View {
           { class: 'flex col gap-3 items-center text-center' },
           qr ? new QrImage(qr, 'QR code of the live link', { class: 'qr-image' }).render() : null,
           h('input', { class: 'input', readonly: true, value: link, 'aria-label': 'Live link', onFocus: (e) => e.target.select() }),
-          h('span', { class: 'text-xs text-muted' }, 'Anyone with this link sees the score, lineups, timeouts, substitutions and cards live. Teams appear with the names and numbers on the roster. Coach notes and scouting are never shared.'),
+          h('span', { class: 'text-xs text-muted' }, 'Anyone with this link sees the score, lineups, timeouts, substitutions and cards live. Spectators see the pies with shirt numbers only (no player names), the set scores, timeouts and substitutions. Coach notes and scouting are never shared.'),
         ),
       );
     } catch (error) {
@@ -247,7 +251,7 @@ export class MatchView extends View {
         h('span', { class: 'chip chip-role' }, `${role.icon} ${role.label}`),
       ),
       this.#syncNote(),
-      new Breadcrumbs(this.match, (item) => PhaseReviewDialog.open(this.match, item, { sides: this.lineupSides() }), {
+      new Breadcrumbs(this.match, (item) => PhaseReviewDialog.open(this.match, item, { sides: this.lineupSides(), names: this.showsNames, onChange: this.#changeable(item) ? () => this.#change(item.kind) : null }), {
         sheetHref: this.hasScoresheet ? role.href('match', this.match.id, 'scoresheet') : null,
       }).render(),
     );
@@ -370,10 +374,32 @@ export class MatchView extends View {
         { class: 'btn btn-primary btn-lg w-full', onClick: () => this.#openPhase() },
         whistle ? `First whistle · set ${next}` : toss ? 'Record toss' : `Lineup · set ${next}`,
       ),
+      // Everything before the first whistle can still be changed, in any order
+      state.toss || state.pendingLineups
+        ? h(
+            'div',
+            { class: 'flex wrap gap-2 justify-center', 'aria-label': 'Change before the first whistle' },
+            state.toss ? h('button', { class: 'btn btn-sm', onClick: () => this.#change('toss') }, 'Change toss') : null,
+            state.pendingLineups ? h('button', { class: 'btn btn-sm', onClick: () => this.#change('lineup') }, 'Change lineup') : null,
+          )
+        : null,
       this.match.events.length
         ? h('button', { class: 'btn btn-sm btn-ghost', onClick: () => this.controller.undo() }, 'Undo last action')
         : null,
     );
+  }
+
+  /** Open the editor of a step that has been recorded but whose set has not started. */
+  #change(kind) {
+    if (kind === 'toss') TossDialog.open(this.controller);
+    else LineupDialog.open(this.controller, { sides: this.lineupSides(), withFormation: this.role.canManageTeams });
+  }
+
+  /** Whether a step in the trail can still be changed: recorded, and its set has not started. */
+  #changeable(item) {
+    const { state } = this.match;
+    if (this.readOnly || state.isLive || state.decided || state.winner || item.set !== state.nextSetNumber) return false;
+    return (item.kind === 'toss' && Boolean(state.toss)) || (item.kind === 'lineup' && Boolean(state.pendingLineups));
   }
 
   /** A set or the match is decided but not recorded: the scorer confirms it (or undoes the last point). Others just wait. */
@@ -441,6 +467,7 @@ export class MatchView extends View {
           onSelect: this.onCourtSelect(),
           footer: this.courtFooter(side),
           badge: this.courtBadge(),
+          names: this.showsNames,
         }).render(),
       ),
     );

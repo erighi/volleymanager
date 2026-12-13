@@ -92,6 +92,7 @@ export class SettingsView extends View {
         : h('div', { class: 'flex col gap-2' },
             h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Email (an admin must have invited you)'), email),
             send,
+            h('span', { class: 'text-xs text-muted' }, 'The email should contain a code to type below. If it only has a link, the Magic link email template in your Supabase project needs {{ .Token }} (see the README).'),
             h('label', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'Code from the email'), code),
             verify),
       waiting.length
