@@ -280,7 +280,7 @@ export class ScoreSheet extends Component {
       h(
         'div',
         { class: cx('sheet-teams', deciding && 'sheet-teams-3') },
-        ...parts.map(([side, part]) => this.#team(set, side, entries, part)),
+        ...parts.map(([side, part], index) => this.#team(set, side, entries, part, deciding && index === 2)),
       ),
     );
   }
@@ -380,6 +380,15 @@ export class ScoreSheet extends Component {
     return h('span', { class: 'sheet-sub-cell tabular' }, h('span', { class: 'text-right' }, score?.[0] ?? ''), h('span', { class: 'text-center' }, ':'), h('span', { class: 'text-left' }, score?.[1] ?? ''));
   }
 
+  /**
+   * Tie-break, third box: this team's own score when the teams changed sides (8-6 for this team: 8; 3-8: 3). Empty until
+   * the change of sides has happened.
+   */
+  #swapScore(set, side) {
+    const score = set.swapScore?.[side];
+    return h('span', { class: 'sheet-swap tabular bold', 'aria-label': 'Score at the change of sides', title: 'Score at the change of sides' }, score === undefined || score === null ? '' : String(score));
+  }
+
   /** S and R, one above the other: S is ticked for the team that served first in the set, R for the one that received. */
   #service(set, side) {
     const serving = set.firstServer === side;
@@ -441,7 +450,8 @@ export class ScoreSheet extends Component {
     return { marks, ins };
   }
 
-  #team(set, side, entries, part = 'full') {
+  /** `swapBox`: the third box of the tie-break, which carries the team's score at the change of sides. */
+  #team(set, side, entries, part = 'full', swapBox = false) {
     const team = this.match.team(side);
     const name = set.blank ? '' : team.name; // a set that has not started has no team names
     const timeouts = entries.filter((e) => e.type === 'timeout' && e.side === side);
@@ -455,7 +465,12 @@ export class ScoreSheet extends Component {
         'div',
         { class: 'flex items-center justify-between gap-2' },
         h('span', { class: 'text-sm bold text-side' }, name),
-        this.#service(set, side),
+        h(
+          'span',
+          { class: 'flex items-center gap-2' },
+          swapBox ? this.#swapScore(set, side) : null,
+          this.#service(set, side),
+        ),
       ),
       h(
         'div',

@@ -225,3 +225,14 @@ Setup, once:
 5. In the app: Settings > Live sync: paste the project URL and the **anon** key (never the service_role key; the app refuses it).
 
 Code map: `js/core/Backend.js` (client, auth, RPC wrappers, schedule in the Drive shape), `js/models/EventSync.js` (outbox, upload, catch-up, live, spectator), `js/views/WatchView.js` (spectator link). Tests: `tests/backend.test.js`, `tests/eventsync.test.js` run against fakes of the client and of the server rules.
+
+
+### Sign-in email shows a link (and the link ends on a 404)
+
+The email is whatever the Supabase email template says. The default templates contain a link to the project's *Site URL*, which is not this app, so it lands on a 404 page. The app needs the code instead:
+
+1. Dashboard > Authentication > Emails > Templates > **Magic link**: put `{{ .Token }}` in the body, for example `<p>Your code: {{ .Token }}</p>`. Do the same for **Confirm sign up**. Remove the `{{ .ConfirmationURL }}` link if you do not want one.
+2. Create the user with Authentication > Users > Add user > Create new user and tick auto confirm: a confirmed user gets the Magic link template, an unconfirmed one gets the Confirm sign up (or Invite) template.
+3. Optional: Authentication > URL Configuration > Site URL = the address where the app is hosted, so any leftover link at least opens the app.
+4. Optional: code length and lifetime are set under Authentication > Sign In / Providers > Email.
+5. The built-in mail sender is limited (a few emails per hour); for real use set up your own SMTP under Authentication > Emails > SMTP settings.

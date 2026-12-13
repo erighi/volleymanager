@@ -8,9 +8,9 @@ import { pie } from './Pie.js';
  * Pass `onSelect` to make slots tappable; the view decides what a tap means.
  */
 export class Court extends Component {
-  constructor({ match, side, selection = null, onSelect = null, badge = null, footer = null, label = null }) {
+  constructor({ match, side, selection = null, onSelect = null, badge = null, footer = null, label = null, names = true }) {
     super();
-    Object.assign(this, { match, side, selection, onSelect, badge, footer, label });
+    Object.assign(this, { match, side, selection, onSelect, badge, footer, label, names }); // names: false = numbers only (the spectator's board)
   }
 
   render() {
@@ -38,11 +38,10 @@ export class Court extends Component {
 
       const number = h('span', { class: numberClass, title: isCaptain ? 'Captain' : null }, String(player.number));
       const sub = [
-        player.name ? h('span', { class: 'text-xs text-muted truncate w-full slot-name' }, player.name) : null,
+        this.names && player.name ? h('span', { class: 'text-xs text-muted truncate w-full slot-name' }, player.name) : null,
         badgeText ? h('span', { class: 'text-xs text-side bold' }, badgeText) : null,
       ];
       const extras = [
-        state.isLocked(side, player.id) ? h('span', { class: 'slot-lock', role: 'img', 'aria-label': 'Already swapped this set', title: 'Already swapped this set' }, '🔒') : null,
         player.position === 'L' ? h('span', { class: 'slot-marks', title: 'Libero' }, 'L') : null,
       ];
       const isSubbing = subbing.has(player.id);
@@ -52,11 +51,12 @@ export class Court extends Component {
         position,
         interactive,
         className: cx(isSubbing && 'is-subbing', selected && 'is-selected', isServer && 'is-server'),
-        attrs: interactive ? { 'aria-pressed': selected ? 'true' : 'false', 'aria-label': `${player.label}, position ${position}` } : {},
+        attrs: interactive ? { 'aria-pressed': selected ? 'true' : 'false', 'aria-label': `${this.names ? player.label : `#${player.number}`}, position ${position}` } : {},
         onClick: () => this.onSelect(side, player.id),
         number,
         sub,
         extras,
+        lock: state.isLocked(side, player.id) ? h('span', { role: 'img', 'aria-label': 'Already swapped this set', title: 'Already swapped this set' }, '🔒') : null,
         corner: original ? h('span', { title: `Replaced #${original.number}`, 'aria-label': `Replaced number ${original.number}` }, String(original.number)) : null,
       };
     });

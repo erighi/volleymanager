@@ -101,7 +101,8 @@ export class SubstitutionDialog {
         'div',
         { class: `side-${side} flex col gap-3` },
         h('p', { class: 'text-sm text-muted' }, `Substitutions used: ${used} of ${max ?? 'unlimited'}`),
-        h('div', { class: 'flex gap-3 items-start' }, h('div', { class: 'grow' }, new Court({ match, side, selection }).render()), benchColumn(close)),
+        // pie and bench are one group, centred: the list sits right against the pie, not at the far edge of the dialog
+        h('div', { class: 'flex gap-2 items-center justify-center' }, h('div', { class: 'sub-court' }, new Court({ match, side, selection }).render()), benchColumn(close)),
       ),
     );
   }
@@ -123,8 +124,12 @@ export class TossDialog {
       right: 'The right court',
     };
 
-    // What has been picked so far; `second` is null until the user touches it.
-    const picked = { winner: 'home', first: 'serve', second: null };
+    // What has been picked so far; `second` is null until the user touches it. Opening the dialog again before the set starts
+    // changes the toss that was recorded, so it starts from that one.
+    const current = state.toss;
+    const picked = current
+      ? { winner: current.winner, first: current.serving === current.winner ? 'serve' : 'receive', second: current.left === otherSide(current.winner) ? 'left' : 'right' }
+      : { winner: 'home', first: 'serve', second: null };
     const groups = {
       winner: h('div'),
       first: h('div'),
@@ -206,7 +211,7 @@ export class TossDialog {
     update();
 
     const deciding = match.config.isDecidingSet(state.nextSetNumber);
-    return Modal.open(deciding ? `Toss for the deciding set (set ${state.nextSetNumber})` : 'Toss', (close) =>
+    return Modal.open(current ? 'Change the toss' : deciding ? `Toss for the deciding set (set ${state.nextSetNumber})` : 'Toss', (close) =>
       h(
         'form',
         {
@@ -221,7 +226,7 @@ export class TossDialog {
         h('div', { class: 'flex col gap-1' }, h('span', { class: 'text-sm text-muted' }, 'They choose'), groups.first),
         h('div', { class: 'flex col gap-1' }, otherLabel, groups.second),
         outcome,
-        h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, 'Record toss'),
+        h('button', { class: 'btn btn-primary btn-lg', type: 'submit' }, current ? 'Save toss' : 'Record toss'),
       ),
     );
   }
@@ -282,7 +287,11 @@ export class LineupDialog {
     const previous = state.current;
     const chosen = { home: [], away: [] }; // the six player ids per side, position 1 first
     const redraw = {}; // side -> () => void
-    const gameCaptain = { home: previous?.gameCaptains?.home ?? null, away: previous?.gameCaptains?.away ?? null }; // appointed when the team captain is not on court
+    // A lineup that is already confirmed (waiting for the first whistle) can be changed: the dialog starts from it.
+    const pending = state.pendingLineups;
+    const gameCaptain = pending
+      ? { home: state.pendingCaptains.home, away: state.pendingCaptains.away }
+      : { home: previous?.gameCaptains?.home ?? null, away: previous?.gameCaptains?.away ?? null }; // appointed when the team captain is not on court
     const captainIn = (side) => Boolean(match.team(side).captainId && chosen[side].includes(match.team(side).captainId));
     const needsCaptain = (side) => sides.includes(side) && !captainIn(side) && !(gameCaptain[side] && chosen[side].includes(gameCaptain[side]));
     const incomplete = (side) => sides.includes(side) && chosen[side].some((id) => !id); // an empty position
@@ -299,7 +308,7 @@ export class LineupDialog {
     };
     // The first set starts with an empty pie: the scorer or coach places every player. Later sets start from last set's lineup,
     // which can be cleared with one button.
-    const initialFor = (side) => (previous ? startingFor(side) : Array(6).fill(null));
+    const initialFor = (side) => (pending ? [...pending[side]] : previous ? startingFor(side) : Array(6).fill(null));
     const firstServer = state.toss?.serving ?? (previous ? otherSide(previous.firstServer) : null);
 
     const formations = { ...state.formation };
@@ -942,7 +951,8 @@ export class TimeoutRequestDialog {
         { class: `side-${side} flex col items-center gap-3 text-center`, 'aria-label': 'Timeout request' },
         h('span', { class: 'text-xs upper text-muted' }, 'Timeout requested by'),
         h('span', { class: 'text-xl bold text-side' }, match.team(side).name),
-        h('span', { class: 'text-sm' }, left === null ? 'Timeouts left after this one: unlimited' : `Timeouts left after this one: ${left} of ${limit}`),
+        h('span', { class: 'text-xs upper text-muted' }, 'Timeouts left after this one'),
+        h('span', { class: 'text-xl bold tabular', 'aria-label': left === null ? 'Unlimited timeouts left' : `${left} of ${limit} timeouts left` }, left === null ? 'Unlimited' : `${left} of ${limit}`),
         h(
           'button',
           {
@@ -1135,7 +1145,8 @@ export class MatchRecapDialog {
  * `sides` are the teams shown (the coach sees only their own lineup).
  */
 export class PhaseReviewDialog {
-  static open(match, item, { sides = SIDES } = {}) {
+  /** `onChange`: given when this step can still be changed (before the set starts): a Change button opens its editor. */
+  static open(match, item, { sides = SIDES, onChange = null, names = true } = {}) {
     const { state } = match;
     const name = (side) => match.team(side).name;
     const set = state.sets.find((x) => x.number === item.set);
@@ -1146,21 +1157,6 @@ export class PhaseReviewDialog {
         h('span', { class: 'text-sm text-muted' }, label),
         h('span', { class: 'text-sm bold text-right' }, value),
       );
-    const logRows = (entries) =>
-      h(
-        'div',
-        { class: 'flex col', 'aria-label': 'Log' },
-        entries.map((entry) =>
-          h(
-            'div',
-            { class: cx('flex justify-between items-center gap-3 py-1 text-sm', entry.side && `side-${entry.side}`) },
-            h('span', { class: 'text-muted text-xs shrink-0 tabular' }, clockTime(entry.t)),
-            h('span', { class: cx('grow', entry.side && entry.type === 'point' && 'text-side') }, entry.text),
-            h('span', { class: 'tabular bold shrink-0' }, entry.score),
-          ),
-        ),
-      );
-
     const body = () => {
       switch (item.kind) {
         case 'toss': {
@@ -1184,7 +1180,7 @@ export class PhaseReviewDialog {
               { class: `side-${side} flex col`, 'aria-label': `${team.name} lineup` },
               h('h3', { class: 'text-sm bold text-side py-1' }, team.name),
               lineups[side].map((id, i) =>
-                line(`Position ${i + 1}`, [team.player(id)?.label, team.player(id)?.position && `(${team.player(id).position})`].filter(Boolean).join(' ')),
+                line(`Position ${i + 1}`, [names ? team.player(id)?.label : team.player(id) && `#${team.player(id).number}`, team.player(id)?.position && `(${team.player(id).position})`].filter(Boolean).join(' ')),
               ),
             );
           });
@@ -1207,8 +1203,6 @@ export class PhaseReviewDialog {
             line('Longest run', `${recap.longestRun.home} / ${recap.longestRun.away}`),
             line('Timeouts', `${recap.timeouts.home} / ${recap.timeouts.away}`),
             line('Substitutions', `${recap.subs.home} / ${recap.subs.away}`),
-            h('h3', { class: 'text-sm bold pt-2' }, 'What happened'),
-            logRows(state.log.filter((e) => e.set === item.set && e.type !== 'toss')),
           ];
         }
         default:
@@ -1220,12 +1214,15 @@ export class PhaseReviewDialog {
       }
     };
 
-    return Modal.open(item.kind === 'toss' || item.kind === 'lineup' || item.kind === 'whistle' ? `${item.label} · set ${item.set}` : item.label, () =>
+    return Modal.open(item.kind === 'toss' || item.kind === 'lineup' || item.kind === 'whistle' ? `${item.label} · set ${item.set}` : item.label, (close) =>
       h(
         'div',
         { class: 'flex col gap-2', 'aria-label': 'Phase review' },
-        h('p', { class: 'text-xs text-muted upper' }, 'Viewing only: this cannot be changed'),
+        onChange ? null : h('p', { class: 'text-xs text-muted upper' }, 'Viewing only: this cannot be changed'),
         ...body().filter(Boolean),
+        onChange
+          ? h('button', { class: 'btn btn-primary', onClick: () => (close(), onChange()) }, `Change the ${item.kind}`)
+          : null,
       ),
     );
   }

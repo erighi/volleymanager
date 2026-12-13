@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PIE_ORDER, wedgeBox } from '../js/components/Pie.js';
+import { MARK_OFFSET, PIE_ORDER, wedgeBox } from '../js/components/Pie.js';
 
 const numbers = (text) => [...text.matchAll(/-?[\d.]+/g)].map((m) => Number(m[0]));
 
@@ -27,7 +27,7 @@ test('every slice stays inside the circle and its box centre is inside its own w
   }
 });
 
-test('the replaced player\'s number has a corner of its own in every slice: the lower end, inside the wedge', () => {
+test('the replaced number and the padlock have the same place relative to the shirt number in every slice, and stay inside it', () => {
   const inside = (polygon, [x, y]) => {
     let hit = false;
     for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
@@ -37,16 +37,16 @@ test('the replaced player\'s number has a corner of its own in every slice: the 
     }
     return hit;
   };
+  const pct = (style, name) => Number.parseFloat(style.match(new RegExp(`${name}:(-?[\\d.]+)%`))[1]);
   for (const position of [1, 2, 3, 4, 5, 6]) {
-    const { clip, corner, label } = wedgeBox(position);
+    const { box, clip, label, corner, lock } = wedgeBox(position);
     const polygon = clip.slice(8, -1).split(', ').map((p) => p.split(' ').map((v) => Number.parseFloat(v)));
-    const at = (style) => Object.fromEntries(style.split(';').map((d) => d.split(':'))) ;
-    const c = at(corner);
-    assert.equal(inside(polygon, [Number.parseFloat(c.left), Number.parseFloat(c.top)]), true, `position ${position}: the corner is inside its slice`);
-    assert.notEqual(corner, label, `position ${position}: not on top of the shirt number`);
+    const toPie = (style) => [pct(box, 'left') + (pct(style, 'left') / 100) * pct(box, 'width'), pct(box, 'top') + (pct(style, 'top') / 100) * pct(box, 'height')];
+    const [lx, ly] = toPie(label);
+    const [cx, cy] = toPie(corner);
+    const [kx, ky] = toPie(lock);
+    assert.ok(Math.abs(cx - lx - MARK_OFFSET.dx) < 0.05 && Math.abs(cy - ly - MARK_OFFSET.dy) < 0.05, `position ${position}: the replaced number is bottom right of the shirt number`);
+    assert.ok(Math.abs(lx - kx - MARK_OFFSET.dx) < 0.05 && Math.abs(ky - ly - MARK_OFFSET.dy) < 0.05, `position ${position}: the padlock is bottom left of it`);
+    for (const style of [corner, lock]) assert.equal(inside(polygon, [pct(style, 'left'), pct(style, 'top')]), true, `position ${position}: inside its slice`);
   }
-  // slice 2 (front right): the corner is toward the bottom of its box and at the outer end, below the shirt number
-  const two = wedgeBox(2);
-  const top = (s) => Number.parseFloat(s.match(/top:([\d.]+)%/)[1]);
-  assert.ok(top(two.corner) > top(two.label), 'below the shirt number');
 });
