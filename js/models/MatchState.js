@@ -777,6 +777,7 @@ export class MatchState {
       t: event.t ?? null,
       set: set?.number ?? 0,
       side,
+      card: kind, // which card, so the log can draw it
       short: `${SANCTIONS[kind]} for ${this.#name(side)} ${player ? `player ${player.label}` : 'coach'}`,
       text: `${SANCTIONS[kind]} (${rule.term}, ${rule.sanction ? 'sanction' : 'no sanction'}): ${who}. ${reason}. Effect: ${rule.effect}${rule.sanction ? ' (noted only: nothing is changed in the score, serve or lineup)' : ''}. ${[at ? `At ${at}` : '', set ? `set ${set.number}` : '', score].filter(Boolean).join(', ')}.`,
       score: set ? `${set.score.home}–${set.score.away}` : '',

@@ -6,6 +6,7 @@ import { MatchDetailsFields } from '../components/MatchDetailsFields.js';
 import { Court } from '../components/Court.js';
 import { pie } from '../components/Pie.js';
 import { Selection } from '../core/Selection.js';
+import { cardIcon } from '../components/CardIcon.js';
 import { COURT_LAYOUT, EARLY_REASONS, FORMATIONS, GHOST_ID, SANCTIONS, SANCTION_RULES, LEVELS, LINEUP_PATTERNS, SIDES, SKILLS, otherSide } from '../models/constants.js';
 import { withGhost } from '../models/rotation.js';
 import { Team } from '../models/Team.js';
@@ -595,7 +596,7 @@ export class EndSetEarlyDialog {
           'div',
           { class: 'flex wrap gap-2' },
           options.map(([value, text]) =>
-            h('button', { type: 'button', class: cx('btn btn-sm', current === value && 'btn-primary'), 'aria-pressed': current === value ? 'true' : 'false', onClick: () => pick(value) }, text),
+            h('button', { type: 'button', class: cx('btn btn-sm card-chip', current === value && 'btn-primary'), 'aria-pressed': current === value ? 'true' : 'false', onClick: () => pick(value) }, text),
           ),
         ),
       );
@@ -899,13 +900,13 @@ function sanctionForm(controller, onDone) {
     );
   const sync = () => {
     submit.disabled = !(form.kind && form.side && reason.value.trim());
-    submit.textContent = form.kind ? `Record ${SANCTIONS[form.kind].toLowerCase()}` : 'Record card';
+    submit.replaceChildren(...(form.kind ? [cardIcon(form.kind), h('span', {}, `Record ${SANCTIONS[form.kind].toLowerCase()}`)] : [h('span', {}, 'Record card')]));
   };
   const draw = () => {
     const team = form.side ? match.team(form.side) : null;
     holder.replaceChildren(
       ...[
-      chips('Card', Object.entries(SANCTIONS).map(([key, label]) => [key, `${label} · ${SANCTION_RULES[key].term}`]), form.kind, (v) => ((form.kind = v), draw()), 'Card'),
+      chips('Card', Object.entries(SANCTIONS).map(([key, label]) => [key, [cardIcon(key), h('span', {}, `${label} · ${SANCTION_RULES[key].term}`)]]), form.kind, (v) => ((form.kind = v), draw()), 'Card'),
       form.kind
         ? h('p', { class: 'text-xs text-muted', 'aria-label': 'What the card means' }, `${SANCTION_RULES[form.kind].term}: ${SANCTION_RULES[form.kind].sanction ? 'a sanction' : 'not a sanction'}. ${SANCTION_RULES[form.kind].effect[0].toUpperCase()}${SANCTION_RULES[form.kind].effect.slice(1)}. Only noted here: the score, the serve and the lineup are not changed.`)
         : null,

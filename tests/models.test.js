@@ -1082,6 +1082,7 @@ test('cards are kept as remarks with the time, set, score, who and why', () => {
   match.record('sanction', { kind: 'yellow', side: 'home', playerId: player.id, reason: 'Delaying the game' });
   match.record('sanction', { kind: 'yellowRed', side: 'away', reason: 'Protesting' });
   const [first, second] = match.state.remarks(1);
+  assert.deepEqual([first.card, second.card], ['yellow', 'yellowRed'], 'the log entry says which card, so it can be drawn');
   assert.match(first.text, /^Yellow card \(Warning, no sanction\): Home #4 \(player\)\. Delaying the game\. Effect: formal notice, no point lost\. At \d\d:\d\d, set 1, score Home 4–2 Away\.$/);
   assert.match(second.text, /^Red and yellow cards together \(Expulsion, sanction\): Away coach\. Protesting\. Effect: out for the rest of the set \(noted only: nothing is changed in the score, serve or lineup\)\. At \d\d:\d\d, set 1, score Home 4–2 Away\.$/);
   // the cards change nothing in the match

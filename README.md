@@ -236,3 +236,12 @@ The email is whatever the Supabase email template says. The default templates co
 3. Optional: Authentication > URL Configuration > Site URL = the address where the app is hosted, so any leftover link at least opens the app.
 4. Optional: code length and lifetime are set under Authentication > Sign In / Providers > Email.
 5. The built-in mail sender is limited (a few emails per hour); for real use set up your own SMTP under Authentication > Emails > SMTP settings.
+
+### The link still ends on a 404
+
+A 404 means the address in the email is not where the app lives. The link goes to the project's **Site URL** (or the `emailRedirectTo` the app sends, if it is on the allow-list), so:
+
+1. Authentication > URL Configuration > **Site URL**: the exact address you open the app at, including any folder, for example `https://yourname.github.io/volley-keeper/`. A host without the folder is the usual cause of the 404.
+2. Same page, **Redirect URLs**: add that same address (and `http://localhost:8080/` or whatever you use for testing). Addresses not on the list are replaced by the Site URL.
+3. Since 0.128.0 the app finishes a sign-in when the link lands on it (tokens in the address, `?code=` or `?token_hash=`), then clears the address. A `?code=` link only works in the browser that asked for it; the code typed in the app works anywhere.
+4. Still the best route for an installed app: put `{{ .Token }}` in the email templates and type the code.

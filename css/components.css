@@ -650,3 +650,12 @@ html[data-names="on"] .slot-name { display: block; }
   background: var(--c-raised);
   border: 1px solid var(--c-line);
 }
+
+/* ---- disciplinary cards as small drawn cards ---- */
+.card-chip, .btn-danger:has(.card-icons) { display: inline-flex; align-items: center; gap: 0.5rem; }
+.card-icons { display: inline-flex; align-items: center; flex: none; gap: 0.15rem; }
+.card-icon { display: block; width: 0.7rem; height: 1rem; border-radius: 0.15rem; border: 1px solid rgb(0 0 0 / 0.35); box-shadow: 0 1px 1px rgb(0 0 0 / 0.2); }
+.card-icon.is-yellow { background: #f5c400; }
+.card-icon.is-red { background: #d62828; }
+.card-icons.is-together .card-icon.is-red { margin-left: -0.45rem; transform: rotate(10deg); }
+.card-icons.is-apart { gap: 0.4rem; }
