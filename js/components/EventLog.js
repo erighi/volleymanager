@@ -1,6 +1,7 @@
 import { Component } from '../core/Component.js';
 import { cx, h } from '../core/dom.js';
 import { clockTime } from '../core/time.js';
+import { cardIcon } from './CardIcon.js';
 
 /** Newest-first play-by-play. */
 export class EventLog extends Component {
@@ -27,7 +28,12 @@ export class EventLog extends Component {
                 ),
               },
               h('span', { class: 'text-muted text-xs shrink-0 tabular' }, [entry.set ? `S${entry.set}` : '', clockTime(entry.t)].filter(Boolean).join(' · ')),
-              h('span', { class: cx('grow', entry.side && entry.type === 'point' && 'text-side') }, entry.text),
+              h(
+                'span',
+                { class: cx('grow flex items-center gap-2', entry.side && entry.type === 'point' && 'text-side') },
+                entry.card ? cardIcon(entry.card) : null,
+                h('span', {}, entry.text),
+              ),
               h('span', { class: 'tabular bold shrink-0' }, entry.score),
             );
           })

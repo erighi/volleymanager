@@ -5,7 +5,8 @@ import { Repository } from './core/Repository.js';
 import { Router } from './core/Router.js';
 import { Integrity } from './core/Integrity.js';
 import { GoogleDrive } from './core/GoogleDrive.js';
-import { Backend } from './core/Backend.js';
+import { Backend, isAuthLink } from './core/Backend.js';
+import { Toast } from './ui/Toast.js';
 import { EventSync } from './models/EventSync.js';
 import { OnlineIndex } from './models/OnlineIndex.js';
 import { Retention } from './models/Retention.js';
@@ -178,7 +179,27 @@ export class App {
     }
   }
 
+  /** The link in a Supabase email lands here with tokens in the address: take them, clean the address, finish the sign-in. */
+  async #finishSignIn(href) {
+    const { backend } = this.ctx;
+    if (!backend.isConfigured) {
+      Toast.error('Enter the project URL and the anon key under Settings > Live sync, then open the link again.');
+      return;
+    }
+    const result = await backend.completeFromUrl(href);
+    if (result.status === 'signedIn') {
+      Toast.show('Signed in');
+      this.#syncNow();
+    } else if (result.status === 'error') Toast.error(result.message);
+    this.#renderNotice();
+  }
+
   start() {
+    const arrival = globalThis.location?.href ?? '';
+    if (isAuthLink(arrival)) {
+      globalThis.history?.replaceState(null, '', `${globalThis.location.pathname}#/`); // the router must not see the tokens
+      this.#finishSignIn(arrival);
+    }
     this.#syncNow();
     this.ctx.retention.sweep();
     this.ctx.eventSync.on('change', () => this.ctx.retention.sweep()); // a match that has just been fully uploaded can go

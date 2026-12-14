@@ -178,12 +178,44 @@ export class Backend {
    * storage. Only invited users can sign in (`shouldCreateUser: false`): an admin creates the account.
    */
   async sendCode(email) {
-    await this.#run((c) => c.auth.signInWithOtp({ email: slug(email), options: { shouldCreateUser: false } }));
+    // emailRedirectTo: where the link in the email (if the template has one) comes back to, the app itself; it must also be
+    // in the project's Redirect URLs, otherwise Supabase uses the Site URL instead.
+    const emailRedirectTo = `${globalThis.location?.origin ?? ''}${globalThis.location?.pathname ?? '/'}`;
+    await this.#run((c) => c.auth.signInWithOtp({ email: slug(email), options: { shouldCreateUser: false, emailRedirectTo } }));
   }
 
   async verifyCode(email, code) {
     await this.#run((c) => c.auth.verifyOtp({ email: slug(email), token: slug(code), type: 'email' }));
     return this.refreshProfile();
+  }
+
+  /**
+   * Finish a sign-in that came back as a link (the link in a Supabase email lands on the app with tokens in the address).
+   * Handles the three shapes Supabase uses: #access_token=...&refresh_token=... (invite, confirm, implicit magic link),
+   * ?code=... (PKCE magic link, only in the browser that asked for it) and ?token_hash=...&type=... (custom template).
+   * Returns { status: 'signedIn' | 'error', message }.
+   */
+  async completeFromUrl(href) {
+    const { hash, query } = parseAuthLink(href);
+    const failed = hash.get('error_description') ?? query.get('error_description') ?? hash.get('error') ?? query.get('error');
+    if (failed) return { status: 'error', message: `${failed.replaceAll('+', ' ')}. Request a new code and type it in the app instead.` };
+    try {
+      if (hash.get('access_token') && hash.get('refresh_token')) {
+        await this.#run((c) => c.auth.setSession({ access_token: hash.get('access_token'), refresh_token: hash.get('refresh_token') }));
+      } else if (query.get('code')) {
+        await this.#run((c) => c.auth.exchangeCodeForSession(query.get('code')));
+      } else if (query.get('token_hash')) {
+        await this.#run((c) => c.auth.verifyOtp({ token_hash: query.get('token_hash'), type: query.get('type') || 'email' }));
+      } else {
+        return { status: 'none', message: '' };
+      }
+      await this.refreshProfile();
+      return { status: 'signedIn', message: '' };
+    } catch (error) {
+      const e = toBackendError(error);
+      const sameBrowser = query.get('code') ? ' A link only works in the browser that asked for it: type the code from the email in the app instead.' : '';
+      return { status: 'error', message: `${e.message}.${sameBrowser}` };
+    }
   }
 
   async signInWithGoogle() {
@@ -443,6 +475,21 @@ export class Backend {
     else await this.#run((c) => c.from('matches').update({ info: doc.item, updated_at: updatedAt }).eq('id', id));
     return { id: fileId, name: fileId };
   }
+}
+
+/** Whether an address is a sign-in link coming back from Supabase (and not one of the app's own #/routes). */
+export function isAuthLink(href) {
+  try {
+    const { hash, query } = parseAuthLink(href);
+    return ['access_token', 'error_description', 'error'].some((k) => hash.has(k)) || ['code', 'token_hash', 'error_description', 'error'].some((k) => query.has(k));
+  } catch {
+    return false;
+  }
+}
+
+function parseAuthLink(href) {
+  const url = new URL(href);
+  return { hash: new URLSearchParams(url.hash.startsWith('#/') ? '' : url.hash.replace(/^#/, '')), query: url.searchParams };
 }
 
 /** True for the Supabase service_role JWT (role claim) or the new secret key format. */

@@ -2,6 +2,18 @@
 
 Follows [Semantic Versioning](https://semver.org). Newest first.
 
+## 0.130.0
+
+- Log: each card entry (warning, penalty, expulsion, disqualification) shows its drawn card icon before the text, the same icons as on the Remarks buttons. Other log lines are unchanged, and the scoresheet is untouched.
+
+## 0.129.0
+
+- Remarks: the four card buttons show the cards drawn next to their names: a yellow card (warning), a red card (penalty), a red and a yellow card held together (expulsion) and a red and a yellow card apart (disqualification). The "Record ..." button shows the chosen card too. The icons are drawn, not emoji, so they look the same on every phone.
+
+## 0.128.0
+
+- Sign-in links work: when the link in a Supabase email lands on the app (tokens in the address, `?code=` or `?token_hash=`), the app finishes the sign-in, clears the address so the router never sees it, and says "Signed in", or says why not (expired link, project URL and key not entered yet). The code request now tells Supabase to come back to the app, and the README explains the 404 (Site URL and Redirect URLs must be the exact address of the app, folder included).
+
 ## 0.127.0
 
 - Spectator board: only what a spectator needs. The pies show shirt numbers only (never player names, whatever the names setting says), under each court the timeouts and substitutions used this set, and the Sets tab shows the score of every set played with its timeouts and substitutions. The Events and Log tabs are gone from the spectator's board, and tapping a phase shows numbers, not names. The scorer reading a finished match of theirs from the server keeps the full view.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Backend, BackendError, rowToEvent, toBackendError } from '../js/core/Backend.js';
+import { Backend, BackendError, isAuthLink, rowToEvent, toBackendError } from '../js/core/Backend.js';
 import { Repository } from '../js/core/Repository.js';
 import { JsonStore, MemoryStorage } from '../js/core/Storage.js';
 import { Match } from '../js/models/Match.js';
@@ -73,6 +73,8 @@ const fakeClient = (server, { userId = null, offline = false, failWith = null } 
       signInWithPassword: async () => ({ data: {}, error: null }),
       signInWithOtp: async (a) => ((server.otp = a), { data: {}, error: null }),
       verifyOtp: async (a) => ((server.verify = a), { data: {}, error: null }),
+      setSession: async (a) => ((server.session = a), { data: {}, error: null }),
+      exchangeCodeForSession: async (code) => ((server.exchanged = code), { data: {}, error: null }),
       signOut: async () => ({ error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     },
@@ -195,7 +197,8 @@ test('email code sign-in only works for existing users', async () => {
   const server = fakeServer();
   const b = backend(server, { userId: null });
   await b.sendCode(' a@b.c ');
-  assert.deepEqual(server.otp, { email: 'a@b.c', options: { shouldCreateUser: false } });
+  assert.equal(server.otp.email, 'a@b.c');
+  assert.equal(server.otp.options.shouldCreateUser, false, 'only for people who already have an account');
   await b.verifyCode('a@b.c', ' 123456 ').catch(() => {});
   assert.deepEqual(server.verify, { email: 'a@b.c', token: '123456', type: 'email' });
 });
@@ -268,4 +271,51 @@ test('names that are not schedule entries are refused', async () => {
   const b = backend(fakeServer(), { userId: UID(1) });
   await assert.rejects(() => b.read('volley-keeper-scorer-backup.json'), /Not a schedule entry/);
   await assert.rejects(() => b.read('schedule-match-not-a-uuid.json'), /Not a schedule entry/);
+});
+
+// ---- sign-in links -------------------------------------------------------------------------------
+
+test('a link from a Supabase email is recognised, an app link is not', () => {
+  const app = 'https://club.example/volley/';
+  assert.equal(isAuthLink(`${app}#access_token=a&refresh_token=b&type=invite`), true);
+  assert.equal(isAuthLink(`${app}?code=abc`), true);
+  assert.equal(isAuthLink(`${app}?token_hash=h&type=email`), true);
+  assert.equal(isAuthLink(`${app}#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid`), true);
+  assert.equal(isAuthLink(`${app}#/watch/sometoken`), false, 'a spectator link is the app\'s own');
+  assert.equal(isAuthLink(`${app}#/scorer/match/123`), false);
+  assert.equal(isAuthLink(app), false);
+  assert.equal(isAuthLink('not a url'), false);
+});
+
+test('opening the link signs in: tokens in the address, a code, or a token hash', async () => {
+  const server = fakeServer();
+  server.tables.profiles = [{ user_id: UID(1), role: 'user', team_id: null, display_name: 'Sam' }];
+  const b = backend(server, { userId: UID(1) });
+  const app = 'https://club.example/volley/';
+  assert.equal((await b.completeFromUrl(`${app}#access_token=AT&refresh_token=RT&type=invite`)).status, 'signedIn');
+  assert.deepEqual(server.session, { access_token: 'AT', refresh_token: 'RT' });
+  assert.equal((await b.completeFromUrl(`${app}?code=CODE1`)).status, 'signedIn');
+  assert.equal(server.exchanged, 'CODE1');
+  assert.equal((await b.completeFromUrl(`${app}?token_hash=TH&type=magiclink`)).status, 'signedIn');
+  assert.deepEqual(server.verify, { token_hash: 'TH', type: 'magiclink' });
+  assert.equal(b.role, 'user', 'the profile was read after signing in');
+  assert.equal((await b.completeFromUrl(app)).status, 'none');
+});
+
+test('an expired or broken link says so and points to the code', async () => {
+  const b = backend(fakeServer(), { userId: null });
+  const result = await b.completeFromUrl('https://club.example/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+  assert.equal(result.status, 'error');
+  assert.match(result.message, /Email link is invalid or has expired.*code/);
+});
+
+test('the code request tells Supabase to come back to the app', async () => {
+  const server = fakeServer();
+  globalThis.location = { origin: 'https://club.example', pathname: '/volley/' };
+  try {
+    await backend(server, { userId: null }).sendCode('a@b.c');
+  } finally {
+    delete globalThis.location;
+  }
+  assert.deepEqual(server.otp.options, { shouldCreateUser: false, emailRedirectTo: 'https://club.example/volley/' });
 });
